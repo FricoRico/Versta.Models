@@ -4,7 +4,7 @@ from pathlib import Path
 import yaml
 
 
-def write_keys(inference_yml: Path, keys_path: Path) -> int:
+def write_vocab(inference_yml: Path, vocab_path: Path) -> int:
     """
     Extracts a recognizer's character dictionary from its `inference.yml`
     (`PostProcess.character_dict`) and writes it as one character per line.
@@ -13,7 +13,7 @@ def write_keys(inference_yml: Path, keys_path: Path) -> int:
 
     Args:
         inference_yml (Path): The extracted model's inference.yml.
-        keys_path (Path): Destination keys file.
+        vocab_path (Path): Destination vocab file.
 
     Returns:
         int: The number of characters written.
@@ -23,5 +23,5 @@ def write_keys(inference_yml: Path, keys_path: Path) -> int:
     lines = StringIO()
     for ch in charset:
         lines.write(f"{ch}\n")
-    keys_path.write_text(lines.getvalue())
+    vocab_path.write_text(lines.getvalue())
     return len(charset)
