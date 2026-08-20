@@ -4,24 +4,27 @@ from pathlib import Path
 from typing import List, Optional, cast
 
 from .definitions import ARCHITECTURE, BASE_MODEL
-from .typing import FileMetadata, FileRole, PackMetadata
+from .definitions import SLOT_LANGUAGES
+from .typing import FileMetadata, FileRole, ModelSpec, PackMetadata
 
 
 def file_entry(
     path: Path,
     role: FileRole,
     priority: int,
-    script: Optional[str] = None,
+    spec: Optional[ModelSpec] = None,
 ) -> FileMetadata:
     """
-    Builds a metadata entry for a produced pack file.
+    Builds a metadata entry for a produced pack file. Recognizers additionally
+    carry the lane's documented language list (from `SLOT_LANGUAGES`) and — set
+    by the caller — the vocab file name.
 
     Args:
         path (Path): The produced file inside the pack directory.
         role (FileRole): The file's role in the OCR pipeline.
         priority (int): Selection priority within the role (1 = preferred).
-        script (Optional[str]): Script slot for recognizers and keys
-            ("latin"/"cj").
+        spec (Optional[ModelSpec]): The model catalog entry; required for
+            recognizers (provides the lane for `languages`).
 
     Returns:
         FileMetadata: The metadata entry.
@@ -31,8 +34,8 @@ def file_entry(
         role=role,
         priority=priority,
     )
-    if script is not None:
-        entry["script"] = script
+    if spec is not None and role == "recognizer":
+        entry["languages"] = SLOT_LANGUAGES[spec["script"]]
     return entry
 
 

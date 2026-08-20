@@ -5,16 +5,12 @@ from huggingface_hub import hf_hub_download
 
 from .convert_mnn import convert_to_mnn
 from .convert_paddle import convert_to_onnx
-from .definitions import (
-    FOLD_VARIANTS,
-    keys_filename,
-    mnn_filename,
-)
+from .definitions import FOLD_VARIANTS, mnn_filename, vocab_filename
 from .download import download_file, extract_tar
 from .fold_deconv import fold_variant_graph
-from .keys import write_keys
 from .metadata import file_entry
-from .typing import HfSource, FileMetadata, ModelSpec
+from .typing import FileMetadata, HfSource, ModelSpec
+from .vocab import write_vocab
 
 DET_PRIORITIES = {"": 2, "half": 1, "quarter": 3}
 
@@ -46,7 +42,7 @@ def convert_model(
 ) -> List[FileMetadata]:
     """
     Runs the full conversion chain for a single model: download, extract,
-    paddle2onnx, MNNConvert — plus detector fold variants and recognizer keys.
+    paddle2onnx, MNNConvert — plus detector fold variants and recognizer vocab.
 
     Args:
         spec (ModelSpec): The model catalog entry.
@@ -97,14 +93,12 @@ def convert_model(
             entries.append(file_entry(folded_mnn, "detector", DET_PRIORITIES[variant]))
             print(folded_mnn)
     else:
-        entries.append(
-            file_entry(mnn_path, spec["kind"], 1, script=spec["script"] or None)
-        )
+        entries.append(file_entry(mnn_path, spec["kind"], 1, spec=spec))
 
     if spec["kind"] == "recognizer":
-        keys_path = pack_dir / keys_filename(spec)
-        count = write_keys(model_dir / "inference.yml", keys_path)
-        entries.append(file_entry(keys_path, "keys", 1, script=spec["script"]))
-        print(f"{keys_path} ({count} entries)")
+        vocab_path = pack_dir / vocab_filename(spec)
+        count = write_vocab(model_dir / "inference.yml", vocab_path)
+        entries[-1]["vocab"] = vocab_path.name
+        print(f"{vocab_path} ({count} entries)")
 
     return entries

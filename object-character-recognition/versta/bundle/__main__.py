@@ -62,26 +62,30 @@ def parse_args():
 
 def verify_pack(pack_dir: Path, metadata: PackMetadata) -> List[Path]:
     """
-    Verifies a pack directory against its metadata: every listed file must
-    exist. (Per-file sizes and checksums are not tracked; the tarball
-    checksum covers integrity end-to-end.)
+    Verifies a pack directory against its metadata: every listed file (plus
+    each recognizer's vocab file) must exist. (Per-file sizes and checksums
+    are not tracked; the tarball checksum covers integrity end-to-end.)
 
     Args:
         pack_dir (Path): The pack directory produced by the export module.
         metadata (PackMetadata): The parsed pack-level metadata.
 
     Returns:
-        List[Path]: All listed pack files to bundle.
+        List[Path]: All listed pack files (including vocab files) to bundle.
 
     Raises:
         FileNotFoundError: If a listed file is missing.
     """
     files: List[Path] = []
     for entry in metadata["metadata"]:
-        file_path = pack_dir / entry["name"]
-        if not file_path.exists():
-            raise FileNotFoundError(f"Pack file missing: {file_path}")
-        files.append(file_path)
+        for name in [entry["name"], entry.get("vocab")]:
+            if not name:
+                continue
+            file_path = pack_dir / name
+            if not file_path.exists():
+                raise FileNotFoundError(f"Pack file missing: {file_path}")
+            if file_path not in files:
+                files.append(file_path)
 
     return files
 

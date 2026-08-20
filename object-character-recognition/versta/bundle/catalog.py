@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from typing import List, TypedDict
 
-from versta.export.definitions import BASE_MODEL
+from versta.export.definitions import BASE_MODEL, SLOT_LANGUAGES
 
 MODELS_JSON = Path(__file__).parent.parent.parent / "models.json"
 STORAGE_BASE_URL = "https://models.versta.app/object-character-recognition"
@@ -25,9 +25,10 @@ def update_catalog(
 ) -> Path:
     """
     Updates the checked-in models.json catalog entry for the OCR pack with
-    the produced bundle's version, size and object-storage URLs. Fields that
-    describe the model itself (id, name, architectures, languages) are
-    preserved untouched.
+    the produced bundle's version, size and object-storage URLs. Identity
+    fields (id, name, architectures) are preserved; `languages` is rebuilt
+    from the pack's SLOT_LANGUAGES table so the catalog always matches the
+    shipped recognition lanes.
 
     Args:
         unique_id (str): The catalog entry id to update.
@@ -50,6 +51,9 @@ def update_catalog(
     entry = matches[0]
 
     entry["base_model"] = BASE_MODEL
+    entry["languages"] = sorted(
+        {lang for lane in SLOT_LANGUAGES.values() for lang in lane}
+    )
     entry["size"] = bundle_file.stat().st_size
     entry["version"] = version
     entry["bundle"] = f"{STORAGE_BASE_URL}/{version}/{bundle_file.name}"

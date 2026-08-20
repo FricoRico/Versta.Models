@@ -14,7 +14,6 @@ FileRole = Literal[
     "recognizer",
     "scriptClassifier",
     "textlineOrientation",
-    "keys",
     "aligner",
     "glyphmatte",
 ]
@@ -33,13 +32,14 @@ class ModelSpec(TypedDict):
     opset: int
     pir: bool
     tier: str
-    script: str
+    script: str  # recognition lane: "latin"/"cj" for v6, V5_SCRIPT_STEMS key for v5
 
 
 class FileMetadata(TypedDict, total=False):
     name: str
     role: FileRole
-    script: str
+    vocab: str
+    languages: List[str]
     priority: int
 
 

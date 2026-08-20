@@ -21,8 +21,10 @@ BASE_MODEL = "PaddlePaddle/PP-OCRv6"
 # Japanese, the tiny charset drops kana) and `cj` (small rec, adds Simplified
 # Chinese / Traditional Chinese / Japanese). Every script slot v6 does not
 # cover falls back to a PP-OCRv5 mobile rec model (slot -> official
-# inference-model stem).
+# inference-model stem); `latin_v5` additionally supplies Pali, which v6
+# dropped from the latin slot.
 V5_SCRIPT_STEMS = {
+    "latin_v5": "latin_PP-OCRv5_mobile_rec_infer",
     "korean": "korean_PP-OCRv5_mobile_rec_infer",
     "cyrillic": "cyrillic_PP-OCRv5_mobile_rec_infer",
     "arabic": "arabic_PP-OCRv5_mobile_rec_infer",
@@ -30,6 +32,150 @@ V5_SCRIPT_STEMS = {
     "tamil": "ta_PP-OCRv5_mobile_rec_infer",
     "telugu": "te_PP-OCRv5_mobile_rec_infer",
     "thai": "th_PP-OCRv5_mobile_rec_infer",
+}
+
+# Languages each recognition lane can read — Paddle-documented coverage,
+# restricted to ISO 639-1 (two-letter) codes. `models.json` is the sorted
+# union of this table, so lanes and catalog can never drift apart.
+SLOT_LANGUAGES = {
+    # PP-OCRv6 latin (tiny): English + 46 Latin-script languages. Pali (pi)
+    # is explicitly unsupported in v6 and covered by the v5 latin lane
+    # instead.
+    "latin": [
+        "en",
+        "af",
+        "az",
+        "bs",
+        "ca",
+        "cs",
+        "cy",
+        "da",
+        "de",
+        "es",
+        "et",
+        "eu",
+        "fi",
+        "fr",
+        "ga",
+        "gl",
+        "hr",
+        "hu",
+        "id",
+        "is",
+        "it",
+        "ku",
+        "la",
+        "lb",
+        "lt",
+        "lv",
+        "mi",
+        "ms",
+        "mt",
+        "nl",
+        "no",
+        "oc",
+        "pl",
+        "pt",
+        "qu",
+        "rm",
+        "ro",
+        "sr",
+        "sk",
+        "sl",
+        "sq",
+        "sv",
+        "sw",
+        "tl",
+        "tr",
+        "uz",
+        "vi",
+    ],
+    # PP-OCRv6 cj (small): simplified + traditional Chinese, Japanese.
+    "cj": ["zh", "zt", "ja"],
+    # PP-OCRv5 latin (mobile fallback): the v5 latin list; supplies pi, which
+    # v6 dropped.
+    "latin_v5": [
+        "en",
+        "af",
+        "az",
+        "de",
+        "es",
+        "fi",
+        "fr",
+        "ga",
+        "gl",
+        "id",
+        "it",
+        "lt",
+        "lv",
+        "mi",
+        "ms",
+        "nl",
+        "no",
+        "oc",
+        "pl",
+        "pt",
+        "qu",
+        "ro",
+        "rm",
+        "sq",
+        "sw",
+        "tl",
+        "tr",
+        "uz",
+        "vi",
+        "bs",
+        "ca",
+        "cs",
+        "cy",
+        "da",
+        "et",
+        "eu",
+        "hr",
+        "hu",
+        "is",
+        "ku",
+        "la",
+        "lb",
+        "pi",
+        "sk",
+        "sl",
+        "sv",
+        "mt",
+    ],
+    # PP-OCRv5 korean.
+    "korean": ["ko", "en"],
+    # PP-OCRv5 cyrillic (drops the Paddle-listed ISO 639-3-only languages:
+    # ady, kbd, av, dar, inh, lak, lez, tab, udm, bua, xal, tyv, sah, kaa).
+    "cyrillic": [
+        "ru",
+        "uk",
+        "be",
+        "bg",
+        "sr",
+        "mk",
+        "mn",
+        "kk",
+        "ky",
+        "tg",
+        "tt",
+        "cv",
+        "ba",
+        "ce",
+        "kv",
+        "os",
+        "ab",
+        "mo",
+        "en",
+    ],
+    # PP-OCRv5 arabic (Balochi=bal is 639-3-only, dropped).
+    "arabic": ["ar", "fa", "ug", "ur", "ps", "ku", "sd", "en"],
+    # PP-OCRv5 devanagari (drops mai, anp, bho, mag, sat, new, kok, bgc).
+    "devanagari": ["hi", "mr", "ne", "sa", "en"],
+    # PP-OCRv5 tamil / telugu / thai.
+    "tamil": ["ta", "en"],
+    "telugu": ["te", "en"],
+    "thai": ["th", "en"],
 }
 
 MODELS: List[ModelSpec] = (
@@ -160,19 +306,20 @@ def mnn_filename(spec: ModelSpec, variant: str = "") -> str:
     raise ValueError(f"Unknown model kind: {kind}")
 
 
-def keys_filename(spec: ModelSpec) -> str:
+def vocab_filename(spec: ModelSpec) -> str:
     """
-    Resolves the keys (character dictionary) file name for a recognizer tier.
-    Each tier ships its own charset — the tiny tier drops Japanese kana.
+    Resolves the vocab (character dictionary) file name for a recognizer.
+    Each lane ships its own charset — the v6 tiny lane drops Japanese kana.
 
     Args:
         spec (ModelSpec): A recognizer model catalog entry.
 
     Returns:
-        str: The keys file name, e.g. "PP-OCRv6_tiny_keys.txt".
+        str: The vocab file name, e.g. "PP-OCRv6_tiny_vocab.txt" or
+        "PP-OCRv5_korean_vocab.txt".
     """
     if spec["kind"] != "recognizer":
-        raise ValueError("Keys files only exist for recognizer models")
+        raise ValueError("Vocab files only exist for recognizer models")
     if spec["tier"]:
-        return f"PP-OCRv6_{spec['tier']}_keys.txt"
-    return f"PP-OCRv5_{spec['script']}_keys.txt"
+        return f"PP-OCRv6_{spec['tier']}_vocab.txt"
+    return f"PP-OCRv5_{spec['script']}_vocab.txt"
