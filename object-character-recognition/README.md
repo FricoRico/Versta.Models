@@ -1,5 +1,5 @@
 # OCR Models (PP-OCRv6, MNN int8)
-The Versta app runs on-device OCR with PaddleOCR PP-OCRv6 models in MNN int8 format. This module downloads the official upstream inference models, converts them to ONNX via `paddle2onnx`, converts them to MNN with int8 weight quantization via `MNNConvert`, and produces a pack in `output/paddle-ocr-v6/` with a `manifest.json` ready for upload to `models.versta.app`.
+The Versta app runs on-device OCR with PaddleOCR PP-OCRv6 models in MNN int8 format. This module downloads the official upstream inference models, converts them to ONNX via `paddle2onnx`, converts them to MNN with int8 weight quantization via `MNNConvert`, and produces a pack in `output/paddle-ocr-v6/` with a `metadata.json` ready for bundling and upload to `models.versta.app`.
 
 ### Glyph matte (`versta.train.glyphmatte` + `versta.dataset.glyphmatte`)
 
@@ -44,7 +44,7 @@ git submodule update --init object-character-recognition/vendor/mnn
 `MNNConvert` is built automatically on first run (takes ~15 minutes) if no binary is found; pass `--mnnconvert` to use a prebuilt binary instead.
 
 ## The pack
-The pack consists of (roles refer to `manifest.json`):
+The pack consists of (roles refer to `metadata.json`):
 
 | File | Role | Notes |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ uv run python -m versta.export --output_dir ./output
 ```
 
 ## Bundling the pack
-Packs the export output into a deployable tarball (files flat at the archive root, `manifest.json` included) after verifying every file against the manifest, and refreshes the checked-in `models.json` catalog entry (version, size, `models.versta.app` URLs):
+Packs the export output into a deployable tarball (files flat at the archive root, bundle-level `metadata.json` included) after checking every file listed in the pack metadata exists, and refreshes the checked-in `models.json` catalog entry (version, size, `models.versta.app` URLs):
 
 ```bash
 uv run python -m versta.bundle

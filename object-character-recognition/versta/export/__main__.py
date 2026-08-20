@@ -4,9 +4,9 @@ from typing import List, Optional
 
 from .convert_mnn import resolve_mnnconvert
 from .definitions import MODELS, PACK_NAME
-from .manifest import write_manifest
+from .metadata import write_metadata
 from .pipeline import convert_model
-from .typing import ManifestFile
+from .typing import FileMetadata
 from .utils import remove_folder
 
 with open(Path(__file__).parent / ".." / "version.txt", "r") as version_file:
@@ -90,12 +90,12 @@ def main(
     converter = resolve_mnnconvert(mnnconvert)
 
     print("Downloading required source files...")
-    entries: List[ManifestFile] = []
+    entries: List[FileMetadata] = []
     for spec in selected:
         entries.extend(convert_model(spec, intermediates_dir, output_dir, converter))
 
-    manifest_path = write_manifest(version, output_dir, entries)
-    print(manifest_path)
+    metadata_path = write_metadata(version, output_dir, entries)
+    print(metadata_path)
 
     if not keep_intermediates:
         remove_folder(intermediates_dir)

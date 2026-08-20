@@ -7,15 +7,14 @@ from .convert_mnn import convert_to_mnn
 from .convert_paddle import convert_to_onnx
 from .definitions import (
     FOLD_VARIANTS,
-    QUARTER_VARIANT_NOTE,
     keys_filename,
     mnn_filename,
 )
 from .download import download_file, extract_tar
 from .fold_deconv import fold_variant_graph
 from .keys import write_keys
-from .manifest import file_entry
-from .typing import HfSource, ManifestFile, ModelSpec
+from .metadata import file_entry
+from .typing import HfSource, FileMetadata, ModelSpec
 
 DET_PRIORITIES = {"": 2, "half": 1, "quarter": 3}
 
@@ -44,7 +43,7 @@ def convert_model(
     work_dir: Path,
     pack_dir: Path,
     mnnconvert: Path,
-) -> List[ManifestFile]:
+) -> List[FileMetadata]:
     """
     Runs the full conversion chain for a single model: download, extract,
     paddle2onnx, MNNConvert — plus detector fold variants and recognizer keys.
@@ -56,7 +55,7 @@ def convert_model(
         mnnconvert (Path): The MNNConvert binary.
 
     Returns:
-        List[ManifestFile]: Manifest entries for the produced files, in pack
+        List[FileMetadata]: Metadata entries for the produced files, in pack
         order.
     """
     downloads = work_dir / "downloads"
@@ -73,7 +72,7 @@ def convert_model(
             raise ValueError(f"{spec['stem']}: spec needs a url or hf source")
         mnn_path = convert_to_mnn(mnnconvert, onnx_path, pack_dir / mnn_filename(spec))
         print(mnn_path)
-        return [file_entry(mnn_path, spec["kind"], 1, note=spec.get("note"))]
+        return [file_entry(mnn_path, spec["kind"], 1)]
 
     extracted = work_dir / "extracted"
 
@@ -83,7 +82,7 @@ def convert_model(
     onnx_path = work_dir / "onnx" / f"{spec['stem']}.onnx"
     convert_to_onnx(spec, model_dir, onnx_path)
 
-    entries: List[ManifestFile] = []
+    entries: List[FileMetadata] = []
     mnn_path = convert_to_mnn(mnnconvert, onnx_path, pack_dir / mnn_filename(spec))
     print(mnn_path)
 
@@ -95,10 +94,7 @@ def convert_model(
             folded_mnn = convert_to_mnn(
                 mnnconvert, folded_onnx, pack_dir / mnn_filename(spec, variant)
             )
-            note = QUARTER_VARIANT_NOTE if variant == "quarter" else None
-            entries.append(
-                file_entry(folded_mnn, "detector", DET_PRIORITIES[variant], note=note)
-            )
+            entries.append(file_entry(folded_mnn, "detector", DET_PRIORITIES[variant]))
             print(folded_mnn)
     else:
         entries.append(

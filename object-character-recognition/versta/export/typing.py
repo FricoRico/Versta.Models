@@ -9,7 +9,7 @@ ModelKind = Literal[
     "glyphmatte",
 ]
 
-ManifestRole = Literal[
+FileRole = Literal[
     "detector",
     "recognizer",
     "scriptClassifier",
@@ -30,27 +30,23 @@ class ModelSpec(TypedDict):
     url: NotRequired[str]
     hf: NotRequired[HfSource]
     kind: ModelKind
-    note: NotRequired[str]
     opset: int
     pir: bool
     tier: str
     script: str
 
 
-class ManifestFile(TypedDict, total=False):
+class FileMetadata(TypedDict, total=False):
     name: str
-    sizeBytes: int
-    sha256: str
-    role: ManifestRole
+    role: FileRole
     script: str
     priority: int
-    note: str
 
 
-class Manifest(TypedDict):
+class PackMetadata(TypedDict):
     version: str
     pack: str
-    files: List[ManifestFile]
+    metadata: List[FileMetadata]
 
 
 FoldVariants = Dict[str, List[str]]

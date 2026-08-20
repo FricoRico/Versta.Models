@@ -26,13 +26,13 @@ Downloads the official upstream tars and converts them to MNN int8, producing th
 uv run python -m versta.export --output_dir ./output
 ```
 
-- Output lands in `<output_dir>/paddle-ocr-v6/`: three detector variants (full, `half` — exact, shipped for live mode — and `quarter`, stills-only), both recognizer tiers with their keys files, `PULC_int8.mnn`, `textline_ori_x0_25_wq8.mnn`, `docaligner_lcnet050_int8.mnn`, and `manifest.json` (per-file name/sizeBytes/sha256/role/script/priority). The manifest merges by file name, so `--models` re-runs update entries without wiping the rest of the pack.
+- Output lands in `<output_dir>/paddle-ocr-v6/`: three detector variants (full, `half` — exact, shipped for live mode — and `quarter`, stills-only), both recognizer tiers with their keys files, `PULC_int8.mnn`, `textline_ori_x0_25_wq8.mnn`, `docaligner_lcnet050_int8.mnn`, and `metadata.json` (per-file name/role/script/priority). The metadata merges by file name, so `--models` re-runs update entries without wiping the rest of the pack.
 - Pipeline per model: download tar → extract → `paddle2onnx` (opset 14 for PIR, opset 11 for PULC) → `MNNConvert -f ONNX --bizCode biz --weightQuantBits 8`. Detector variants fold the DBNet head deconvs into 1x1 convolutions (`export/fold_deconv.py`, ported from translator-rs, MIT).
 - `--models` restricts the run to specific tar stems; `--mnnconvert` points at a prebuilt converter binary (otherwise the vendored submodule is built on first use); `--keep_intermediates` keeps tars/extracted models/ONNX.
 
 ### `versta.train.glyphmatte` + `versta.dataset.glyphmatte`
 
-Training pipeline for the glyph-matte U-Net (`glyphmatte_int8.mnn`, manifest
+Training pipeline for the glyph-matte U-Net (`glyphmatte_int8.mnn`, metadata
 role `glyphmatte`; four named outputs: matte, weight, foreground, background).
 
 - Dataset synthesis lives in `versta/dataset/glyphmatte/` (`config`,
@@ -69,7 +69,7 @@ checked-in `models.json` catalog entry:
 uv run python -m versta.bundle
 ```
 
-- `--input_dir` defaults to `output/<PACK_NAME>` (the export pack); every manifest entry is verified (exists, size, sha256) before bundling. Files are stored flat at the archive root, including `manifest.json`.
+- `--input_dir` defaults to `output/<PACK_NAME>` (the export pack); every metadata entry is verified (file exists) before bundling. Files are stored flat at the archive root along with a bundle-level `metadata.json` (`{version, id, pack, metadata: [...]}`), mirroring the translation module.
 - Produces `<output_dir>/<unique_id>-bundle.tar.gz` + `.tar.sha256` and updates `models.json` in place: version (from `versta/version.txt`), tarball size, and `models.versta.app` bundle/checksum URLs. `id`, `name`, `architectures` and `languages` are preserved.
 - Stdlib only; the legacy multi-input-dir metadata extraction (`metadata.py`/`language.py`) was removed with the ORT export.
 - The catalog is **single-generation**: the app bakes `models.json` at build time, so entry `size`/URLs must match what the models host actually serves, and the entry is repointed (both here and on the host) only when the app's supported bundle generation switches. Bundler runs never add, remove, or stamp entries.
