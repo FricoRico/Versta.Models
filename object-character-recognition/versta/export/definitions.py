@@ -12,10 +12,6 @@ FOLD_VARIANTS: FoldVariants = {
     "quarter": ["ConvTranspose.2", "ConvTranspose.0"],
 }
 
-QUARTER_VARIANT_NOTE = (
-    "stills-only: folding ConvTranspose.0 lowers box scores by ~0.11 on the tiny tier"
-)
-
 PACK_NAME = "paddle-ocr-v6"
 
 MODELS: List[ModelSpec] = [
@@ -94,7 +90,6 @@ MODELS: List[ModelSpec] = [
         "pir": False,
         "tier": "",
         "script": "",
-        "note": "per-line glyph matte: outputs matte(1), weight(1), foreground(3), background(3)",
     },
 ]
 
