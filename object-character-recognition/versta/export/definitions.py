@@ -14,6 +14,9 @@ FOLD_VARIANTS: FoldVariants = {
 
 PACK_NAME = "paddle-ocr-v6"
 
+ARCHITECTURE = "PaddleOCR"
+BASE_MODEL = "PaddlePaddle/PP-OCRv6"
+
 MODELS: List[ModelSpec] = [
     {
         "stem": "PP-OCRv6_tiny_det_infer",

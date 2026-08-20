@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 from typing import List, Optional, cast
 
-from .definitions import PACK_NAME
+from .definitions import ARCHITECTURE, BASE_MODEL
 from .typing import FileMetadata, FileRole, PackMetadata
 
 
@@ -63,7 +63,12 @@ def write_metadata(version: str, pack_dir: Path, entries: List[FileMetadata]) ->
     for entry in entries:
         merged = [e for e in merged if e["name"] != entry["name"]] + [entry]
 
-    metadata = PackMetadata(version=version, pack=PACK_NAME, metadata=merged)
+    metadata = PackMetadata(
+        version=version,
+        architecture=ARCHITECTURE,
+        base_model=BASE_MODEL,
+        metadata=merged,
+    )
     with open(metadata_path, "w") as f:
         json.dump(metadata, f, indent=4)
     return metadata_path

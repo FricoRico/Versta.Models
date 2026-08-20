@@ -45,7 +45,8 @@ class FileMetadata(TypedDict, total=False):
 
 class PackMetadata(TypedDict):
     version: str
-    pack: str
+    architecture: str
+    base_model: str
     metadata: List[FileMetadata]
 
 

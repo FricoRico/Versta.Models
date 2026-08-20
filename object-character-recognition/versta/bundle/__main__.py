@@ -93,8 +93,8 @@ def main(
 ) -> Output:
     """
     Bundles a converted OCR pack into a single tarball file + checksum,
-    embedding a bundle-level metadata.json (version / id / pack / file
-    metadata), and refreshes the checked-in models.json catalog entry.
+    embedding a bundle-level metadata.json (version / id /
+    architecture / base_model / file metadata), and refreshes the checked-in models.json catalog entry.
 
     Args:
         unique_id (str): Unique identifier for the bundle in the catalog.
@@ -111,9 +111,7 @@ def main(
 
     work_dir = output_dir / f"{unique_id}-intermediates"
     work_dir.mkdir(parents=True, exist_ok=True)
-    metadata_path = generate_metadata(
-        version, unique_id, metadata["pack"], metadata["metadata"], work_dir
-    )
+    metadata_path = generate_metadata(version, unique_id, metadata, work_dir)
 
     bundle_file = bundle_files(
         [*files, metadata_path], output_dir / f"{unique_id}-bundle.tar.gz"

@@ -2,6 +2,8 @@ import json
 from pathlib import Path
 from typing import List, TypedDict
 
+from versta.export.definitions import BASE_MODEL
+
 MODELS_JSON = Path(__file__).parent.parent.parent / "models.json"
 STORAGE_BASE_URL = "https://models.versta.app/object-character-recognition"
 
@@ -47,7 +49,7 @@ def update_catalog(
         raise ValueError(f"No models.json entry with id '{unique_id}'")
     entry = matches[0]
 
-    entry["base_model"] = "PaddlePaddle/PP-OCRv6"
+    entry["base_model"] = BASE_MODEL
     entry["size"] = bundle_file.stat().st_size
     entry["version"] = version
     entry["bundle"] = f"{STORAGE_BASE_URL}/{version}/{bundle_file.name}"
