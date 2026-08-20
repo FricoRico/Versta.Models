@@ -1,6 +1,10 @@
 from typing import List, TypedDict
 
-from versta.export.typing import FileMetadata
+
+class RootEntry(TypedDict):
+    directory: str
+    module: str
+    languages: List[str]
 
 
 class BundleMetadata(TypedDict):
@@ -8,4 +12,6 @@ class BundleMetadata(TypedDict):
     id: str
     architecture: str
     base_model: str
-    metadata: List[FileMetadata]
+    modules: List[str]
+    languages: List[str]
+    metadata: List[RootEntry]
