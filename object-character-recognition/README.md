@@ -44,26 +44,23 @@ git submodule update --init object-character-recognition/vendor/mnn
 `MNNConvert` is built automatically on first run (takes ~15 minutes) if no binary is found; pass `--mnnconvert` to use a prebuilt binary instead.
 
 ## The pack
-The pack consists of (roles refer to `metadata.json`):
+The pack groups every model in its own sub-folder (the tar stem without `_infer`), each carrying a self-contained `metadata.json`:
 
-| File | Role | Notes |
+| Folder | Module | Contents |
 | --- | --- | --- |
-| `PP-OCRv6_tiny_det_int8.mnn` | detector | full-resolution probability map |
-| `PP-OCRv6_tiny_det_half_int8.mnn` | detector | 1/2-resolution map, exact — shipped for live mode (priority 1) |
-| `PP-OCRv6_tiny_det_quarter_int8.mnn` | detector | 1/4-resolution map, approximate — stills-only |
-| `PP-OCRv6_tiny_rec_int8.mnn` + `PP-OCRv6_tiny_vocab.txt` | recognizer + vocab | latin slot — 47 languages, **no Japanese, no Pali** (the tiny charset deliberately drops kana: ~4k han/kana chars would bloat its 1.1M-param output layer) |
-| `PP-OCRv5_latin_v5_rec_int8.mnn` + `PP-OCRv5_latin_v5_vocab.txt` | recognizer + vocab | latin_v5 slot — v5 latin fallback; supplies **pi**, which v6 dropped from the latin slot |
-| `PP-OCRv6_small_rec_int8.mnn` + `PP-OCRv6_small_vocab.txt` | recognizer + vocab | CJ script slot — 50 languages, incl. Simplified Chinese, Traditional Chinese and **Japanese** (kana present in charset) |
-| `PP-OCRv5_korean_rec_int8.mnn` + `PP-OCRv5_korean_vocab.txt` | recognizer + vocab | korean slot — ko (v5 mobile fallback; v6 has no hangul) |
-| `PP-OCRv5_cyrillic_rec_int8.mnn` + `PP-OCRv5_cyrillic_vocab.txt` | recognizer + vocab | cyrillic slot — ru, uk, be, bg, sr, mk, mn, kk, tg, tt, cv, ba, ce, kv, os, ab, … |
-| `PP-OCRv5_arabic_rec_int8.mnn` + `PP-OCRv5_arabic_vocab.txt` | recognizer + vocab | arabic slot — ar, fa, ur, sd, … |
-| `PP-OCRv5_devanagari_rec_int8.mnn` + `PP-OCRv5_devanagari_vocab.txt` | recognizer + vocab | devanagari slot — hi, mr, ne, sa |
-| `PP-OCRv5_tamil_rec_int8.mnn` + `PP-OCRv5_tamil_vocab.txt` | recognizer + vocab | ta slot |
-| `PP-OCRv5_telugu_rec_int8.mnn` + `PP-OCRv5_telugu_vocab.txt` | recognizer + vocab | te slot |
-| `PP-OCRv5_thai_rec_int8.mnn` + `PP-OCRv5_thai_vocab.txt` | recognizer + vocab | th slot |
-| `PULC_int8.mnn` | scriptClassifier | PaddleClas language/script classifier |
-| `textline_ori_x0_25_wq8.mnn` | textlineOrientation | PP-LCNet x0.25 |
-| `docaligner_lcnet050_int8.mnn` | aligner | DocAligner lcnet050 point-regression model: finds the 4 document corners in a photo; the app dewarps before OCR. Input RGB 256x256; outputs `points` (normalized 4x (x,y)) and `has_obj` |
+| `PP-OCRv6_tiny_det/` | detector | 3 fold variants: full (`priority` 2), `half` (priority 1, exact, live mode), `quarter` (priority 3, stills-only) |
+| `PP-OCRv6_tiny_rec/` | recognizer | latin slot — 47 languages, **no Japanese, no Pali** (the tiny charset deliberately drops kana: ~4k han/kana chars would bloat its 1.1M-param output layer) + `PP-OCRv6_tiny_vocab.txt` |
+| `PP-OCRv6_small_rec/` | recognizer | cj slot — zh/zt/ja + full latin + `PP-OCRv6_small_vocab.txt` |
+| `latin_PP-OCRv5_mobile_rec/` | recognizer | latin_v5 lane — v5 latin fallback incl. **pi** (dropped by v6) + vocab |
+| `korean_PP-OCRv5_mobile_rec/` | recognizer | ko + vocab |
+| `cyrillic_PP-OCRv5_mobile_rec/` | recognizer | ru, uk, be, bg, sr, mk, mn, kk, ky, tg, tt, cv, ba, ce, kv, os, ab, mo + vocab |
+| `arabic_PP-OCRv5_mobile_rec/` | recognizer | ar, fa, ug, ur, ps, ku, sd + vocab |
+| `devanagari_PP-OCRv5_mobile_rec/` | recognizer | hi, mr, ne, sa + vocab |
+| `ta_PP-OCRv5_mobile_rec/`, `te_PP-OCRv5_mobile_rec/`, `th_PP-OCRv5_mobile_rec/` | recognizer | ta / te / th + vocab |
+| `language_classification/` | scriptClassifier | PULC language/script classifier (`PULC_int8.mnn`) |
+| `PP-LCNet_x0_25_textline_ori/` | textlineOrientation | PP-LCNet x0.25 (`textline_ori_x0_25_wq8.mnn`) |
+| `docaligner_lcnet050/` | aligner | DocAligner lcnet050 point-regression model: finds the 4 document corners in a photo; the app dewarps before OCR. Input RGB 256x256; outputs `points` (normalized 4x (x,y)) and `has_obj` |
+| `glyphmatte/` | glyphmatte | Versta glyph mattes (strip head matting, 48px rows) |
 
 The `half`/`quarter` detector variants are ONNX graph edits: the DBNet head's 2x2 stride-2 deconvs are folded into 1x1 convolutions with spatially averaged weights, producing the probability map at 1/2 (resp. 1/4) input resolution.
 
@@ -79,7 +76,7 @@ The `half`/`quarter` detector variants are ONNX graph edits: the DBNet head's 2x
 | PP-OCRv5 devanagari rec | devanagari | hi mr ne sa |
 | PP-OCRv5 tamil / telugu / thai recs | ta / te / th | ta, te, th |
 
-Each recognizer's `metadata.json` entry carries its lane's `languages` and the `vocab` file name; the advertised `languages` array in `models.json` is the sorted, deduplicated union of all lanes — rebuilt automatically on every bundle.
+A folder's own `metadata.json` carries its `module`, `languages` and `files` (each with `inference`, `priority` and — for recognizers — `vocab`). The bundle-level `metadata.json` at the tar root aggregates per-folder root entries (`{directory, module, languages}`) and the deduped `modules`/`languages` lists; the advertised `languages` array in `models.json` is the sorted, deduplicated union of all lanes — rebuilt automatically on every bundle.
 
 ## Producing the pack
 ```bash

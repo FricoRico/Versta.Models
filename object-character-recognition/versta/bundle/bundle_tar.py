@@ -21,13 +21,13 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def bundle_files(files: List[Path], output_file: Path) -> Path:
+def bundle_files(files: List[tuple[Path, str]], output_file: Path) -> Path:
     """
-    Bundles the specified files into a single .tar.gz file, flat at the
-    archive root.
+    Bundles the specified files into a single .tar.gz file, preserving the
+    pack's folder layout via the given archive names.
 
     Args:
-        files (List[Path]): File paths to be bundled.
+        files (List[tuple[Path, str]]): (file path, archive name) pairs.
         output_file (Path): Path for the output .tar.gz file.
 
     Returns:
@@ -36,8 +36,8 @@ def bundle_files(files: List[Path], output_file: Path) -> Path:
     print(f"Bundling files into {output_file}")
 
     with tarfile.open(output_file, "w:gz") as tar:
-        for file in sorted(files, key=lambda f: f.name):
-            tar.add(file, arcname=file.name)
+        for file, arcname in sorted(files, key=lambda f: f[1]):
+            tar.add(file, arcname=arcname)
 
     return output_file
 

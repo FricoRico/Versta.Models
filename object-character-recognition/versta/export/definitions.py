@@ -274,6 +274,21 @@ MODELS: List[ModelSpec] = (
 )
 
 
+def folder_name(spec: ModelSpec) -> str:
+    """
+    Resolves the model's pack sub-folder name: the tar stem without the
+    `_infer` suffix.
+
+    Args:
+        spec (ModelSpec): The model catalog entry.
+
+    Returns:
+        str: The folder name, e.g. "PP-OCRv6_tiny_det" or
+        "korean_PP-OCRv5_mobile_rec".
+    """
+    return spec["stem"].removesuffix("_infer")
+
+
 def mnn_filename(spec: ModelSpec, variant: str = "") -> str:
     """
     Resolves the output MNN file name for a model spec, matching the names the

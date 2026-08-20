@@ -9,15 +9,6 @@ ModelKind = Literal[
     "glyphmatte",
 ]
 
-FileRole = Literal[
-    "detector",
-    "recognizer",
-    "scriptClassifier",
-    "textlineOrientation",
-    "aligner",
-    "glyphmatte",
-]
-
 
 class HfSource(TypedDict):
     repo_id: str
@@ -35,19 +26,16 @@ class ModelSpec(TypedDict):
     script: str  # recognition lane: "latin"/"cj" for v6, V5_SCRIPT_STEMS key for v5
 
 
-class FileMetadata(TypedDict, total=False):
-    name: str
-    role: FileRole
-    vocab: str
-    languages: List[str]
+class FolderFile(TypedDict):
+    inference: str
+    vocab: NotRequired[str]
     priority: int
 
 
-class PackMetadata(TypedDict):
-    version: str
-    architecture: str
-    base_model: str
-    metadata: List[FileMetadata]
+class FolderMetadata(TypedDict):
+    module: ModelKind
+    languages: List[str]
+    files: List[FolderFile]
 
 
 FoldVariants = Dict[str, List[str]]
