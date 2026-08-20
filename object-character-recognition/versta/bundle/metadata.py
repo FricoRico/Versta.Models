@@ -1,9 +1,8 @@
 import json
 
 from pathlib import Path
-from typing import List
 
-from versta.export.typing import FileMetadata, PackMetadata
+from versta.export.typing import PackMetadata
 
 from .typing import BundleMetadata
 
@@ -32,20 +31,19 @@ def load_metadata(pack_dir: Path) -> PackMetadata:
 def generate_metadata(
     version: str,
     unique_id: str,
-    pack: str,
-    entries: List[FileMetadata],
+    pack_metadata: PackMetadata,
     output_dir: Path,
 ) -> Path:
     """
     Generates the bundle-level metadata.json: the pack metadata framed by the
-    bundle identity ({version, id, pack, metadata: [...]}), mirroring the
-    aggregate metadata.json the translation module ships inside its tarballs.
+    bundle identity ({version, id, architecture, base_model, metadata: [...]}),
+    mirroring the aggregate metadata.json the translation module ships inside
+    its tarballs.
 
     Args:
         version (str): Bundle version stamp (from versta/version.txt).
         unique_id (str): Bundle identifier (catalog id, e.g. "paddle-ocr").
-        pack (str): Pack name from the pack-level metadata.
-        entries (List[FileMetadata]): File entries from the pack metadata.
+        pack_metadata (PackMetadata): The parsed pack-level metadata.
         output_dir (Path): Where metadata.json is written (bundle work dir).
 
     Returns:
@@ -54,8 +52,9 @@ def generate_metadata(
     metadata = BundleMetadata(
         version=version,
         id=unique_id,
-        pack=pack,
-        metadata=entries,
+        architecture=pack_metadata["architecture"],
+        base_model=pack_metadata["base_model"],
+        metadata=pack_metadata["metadata"],
     )
 
     metadata_path = output_dir / "metadata.json"
