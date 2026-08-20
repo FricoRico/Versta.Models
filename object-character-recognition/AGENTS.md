@@ -26,7 +26,7 @@ Downloads the official upstream tars and converts them to MNN int8, producing th
 uv run python -m versta.export --output_dir ./output
 ```
 
-- Output lands in `<output_dir>/paddle-ocr-v6/`: three detector variants (full, `half` — exact, shipped for live mode — and `quarter`, stills-only), both recognizer tiers with their keys files, `PULC_int8.mnn`, `textline_ori_x0_25_wq8.mnn`, `docaligner_lcnet050_int8.mnn`, and `metadata.json` (per-file name/role/script/priority). The metadata merges by file name, so `--models` re-runs update entries without wiping the rest of the pack.
+- Output lands in `<output_dir>/paddle-ocr-v6/`: three detector variants (full, `half` — exact, shipped for live mode — and `quarter`, stills-only), the v6 recognizer tiers with their keys (tiny = latin slot, 49 languages, no Japanese kana; small = cj slot, 50 languages incl. zh/zt/ja), seven PP-OCRv5 mobile fallback recognizers + keys (korean, cyrillic, arabic, devanagari, tamil, telugu, thai — slots v6 does not cover), `PULC_int8.mnn`, `textline_ori_x0_25_wq8.mnn`, `docaligner_lcnet050_int8.mnn`, and `metadata.json` (per-file name/role/script/priority). The metadata merges by file name, so `--models` re-runs update entries without wiping the rest of the pack.
 - Pipeline per model: download tar → extract → `paddle2onnx` (opset 14 for PIR, opset 11 for PULC) → `MNNConvert -f ONNX --bizCode biz --weightQuantBits 8`. Detector variants fold the DBNet head deconvs into 1x1 convolutions (`export/fold_deconv.py`, ported from translator-rs, MIT).
 - `--models` restricts the run to specific tar stems; `--mnnconvert` points at a prebuilt converter binary (otherwise the vendored submodule is built on first use); `--keep_intermediates` keeps tars/extracted models/ONNX.
 

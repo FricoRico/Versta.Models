@@ -17,84 +17,115 @@ PACK_NAME = "paddle-ocr-v6"
 ARCHITECTURE = "PaddleOCR"
 BASE_MODEL = "PaddlePaddle/PP-OCRv6"
 
-MODELS: List[ModelSpec] = [
-    {
-        "stem": "PP-OCRv6_tiny_det_infer",
-        "url": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv6_tiny_det_infer.tar",
-        "kind": "detector",
-        "opset": 14,
-        "pir": True,
-        "tier": "tiny",
-        "script": "",
-    },
-    {
-        "stem": "PP-OCRv6_tiny_rec_infer",
-        "url": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv6_tiny_rec_infer.tar",
-        "kind": "recognizer",
-        "opset": 14,
-        "pir": True,
-        "tier": "tiny",
-        "script": "latin",
-    },
-    {
-        "stem": "PP-OCRv6_small_rec_infer",
-        "url": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv6_small_rec_infer.tar",
-        "kind": "recognizer",
-        "opset": 14,
-        "pir": True,
-        "tier": "small",
-        "script": "cj",
-    },
-    {
-        "stem": "language_classification_infer",
-        "url": "https://paddleclas.bj.bcebos.com/models/PULC/inference/language_classification_infer.tar",
-        "kind": "scriptClassifier",
-        "opset": 11,
-        "pir": False,
-        "tier": "",
-        "script": "",
-    },
-    {
-        "stem": "PP-LCNet_x0_25_textline_ori_infer",
-        "url": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-LCNet_x0_25_textline_ori_infer.tar",
-        "kind": "textlineOrientation",
-        "opset": 14,
-        "pir": True,
-        "tier": "",
-        "script": "",
-    },
-    {
-        # DocAligner (DocsaidLab, Apache-2.0): lcnet050 heatmap-regression model that
-        # finds the 4 document corners in a photo; the app dewarps before OCR. Not a
-        # Paddle model — the URL points at the ready ONNX, so no download tar or
-        # paddle2onnx step (opset/pir are unused for the ready-ONNX kinds:
-        # aligner and glyphmatte).
-        "stem": "docaligner_lcnet050",
-        "url": "https://offline-translator.davidv.dev/support/1/docaligner_lcnet050.onnx",
-        "kind": "aligner",
-        "opset": 0,
-        "pir": False,
-        "tier": "",
-        "script": "",
-    },
-    {
-        # Glyph-matte U-Net trained by versta.train.glyphmatte (synthetic
-        # strips + word lists, MIT-ported from translator-rs). The fp32 ONNX
-        # is uploaded to HF by hand after each pipeline run; MNN int8
-        # conversion happens here like every other model. Fetched through
-        # huggingface_hub, never a huggingface.com resolve URL.
-        "stem": "glyphmatte",
-        "hf": {
-            "repo_id": "Neurora/versta-glyphmatte",
-            "filename": "onnx/glyphmatte.onnx",
+# Native PP-OCRv6 script slots: `latin` (tiny rec, 49 languages — no
+# Japanese, the tiny charset drops kana) and `cj` (small rec, adds Simplified
+# Chinese / Traditional Chinese / Japanese). Every script slot v6 does not
+# cover falls back to a PP-OCRv5 mobile rec model (slot -> official
+# inference-model stem).
+V5_SCRIPT_STEMS = {
+    "korean": "korean_PP-OCRv5_mobile_rec_infer",
+    "cyrillic": "cyrillic_PP-OCRv5_mobile_rec_infer",
+    "arabic": "arabic_PP-OCRv5_mobile_rec_infer",
+    "devanagari": "devanagari_PP-OCRv5_mobile_rec_infer",
+    "tamil": "ta_PP-OCRv5_mobile_rec_infer",
+    "telugu": "te_PP-OCRv5_mobile_rec_infer",
+    "thai": "th_PP-OCRv5_mobile_rec_infer",
+}
+
+MODELS: List[ModelSpec] = (
+    [
+        {
+            "stem": "PP-OCRv6_tiny_det_infer",
+            "url": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv6_tiny_det_infer.tar",
+            "kind": "detector",
+            "opset": 14,
+            "pir": True,
+            "tier": "tiny",
+            "script": "",
         },
-        "kind": "glyphmatte",
-        "opset": 0,
-        "pir": False,
-        "tier": "",
-        "script": "",
-    },
-]
+        {
+            "stem": "PP-OCRv6_tiny_rec_infer",
+            "url": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv6_tiny_rec_infer.tar",
+            "kind": "recognizer",
+            "opset": 14,
+            "pir": True,
+            "tier": "tiny",
+            "script": "latin",
+        },
+        {
+            "stem": "PP-OCRv6_small_rec_infer",
+            "url": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv6_small_rec_infer.tar",
+            "kind": "recognizer",
+            "opset": 14,
+            "pir": True,
+            "tier": "small",
+            "script": "cj",
+        },
+    ]
+    + [
+        {
+            "stem": stem,
+            "url": f"https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/{stem}.tar",
+            "kind": "recognizer",
+            "opset": 14,
+            "pir": True,
+            "tier": "",
+            "script": script,
+        }
+        for script, stem in V5_SCRIPT_STEMS.items()
+    ]
+    + [
+        {
+            "stem": "language_classification_infer",
+            "url": "https://paddleclas.bj.bcebos.com/models/PULC/inference/language_classification_infer.tar",
+            "kind": "scriptClassifier",
+            "opset": 11,
+            "pir": False,
+            "tier": "",
+            "script": "",
+        },
+        {
+            "stem": "PP-LCNet_x0_25_textline_ori_infer",
+            "url": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-LCNet_x0_25_textline_ori_infer.tar",
+            "kind": "textlineOrientation",
+            "opset": 14,
+            "pir": True,
+            "tier": "",
+            "script": "",
+        },
+        {
+            # DocAligner (DocsaidLab, Apache-2.0): lcnet050 heatmap-regression model that
+            # finds the 4 document corners in a photo; the app dewarps before OCR. Not a
+            # Paddle model — the URL points at the ready ONNX, so no download tar or
+            # paddle2onnx step (opset/pir are unused for the ready-ONNX kinds:
+            # aligner and glyphmatte).
+            "stem": "docaligner_lcnet050",
+            "url": "https://offline-translator.davidv.dev/support/1/docaligner_lcnet050.onnx",
+            "kind": "aligner",
+            "opset": 0,
+            "pir": False,
+            "tier": "",
+            "script": "",
+        },
+        {
+            # Glyph-matte U-Net trained by versta.train.glyphmatte (synthetic
+            # strips + word lists, MIT-ported from translator-rs). The fp32 ONNX
+            # is uploaded to HF by hand after each pipeline run; MNN int8
+            # conversion happens here like every other model. Fetched through
+            # huggingface_hub, never a huggingface.com resolve URL.
+            "stem": "glyphmatte",
+            "hf": {
+                "repo_id": "Neurora/versta-glyphmatte",
+                "filename": "onnx/glyphmatte.onnx",
+            },
+            "kind": "glyphmatte",
+            "opset": 0,
+            "pir": False,
+            "tier": "",
+            "script": "",
+        },
+    ]
+)
 
 
 def mnn_filename(spec: ModelSpec, variant: str = "") -> str:
@@ -117,7 +148,9 @@ def mnn_filename(spec: ModelSpec, variant: str = "") -> str:
         suffix = f"_{variant}" if variant else ""
         return f"PP-OCRv6_{spec['tier']}_det{suffix}_int8.mnn"
     if kind == "recognizer":
-        return f"PP-OCRv6_{spec['tier']}_rec_int8.mnn"
+        if spec["tier"]:
+            return f"PP-OCRv6_{spec['tier']}_rec_int8.mnn"
+        return f"PP-OCRv5_{spec['script']}_rec_int8.mnn"
     if kind == "scriptClassifier":
         return "PULC_int8.mnn"
     if kind == "textlineOrientation":
@@ -140,4 +173,6 @@ def keys_filename(spec: ModelSpec) -> str:
     """
     if spec["kind"] != "recognizer":
         raise ValueError("Keys files only exist for recognizer models")
-    return f"PP-OCRv6_{spec['tier']}_keys.txt"
+    if spec["tier"]:
+        return f"PP-OCRv6_{spec['tier']}_keys.txt"
+    return f"PP-OCRv5_{spec['script']}_keys.txt"
