@@ -77,6 +77,23 @@ def parse_args() -> Namespace:
         default=TRAIN.seed,
         help="Training seed (the dataset seed stays fixed at the config value).",
     )
+    parser.add_argument(
+        "--size",
+        default=TRAIN.size,
+        help='Model shape "<base>x<levels>", e.g. 16x4 (shipped) or 12x3.',
+    )
+    parser.add_argument(
+        "--dec1",
+        choices=("block", "single"),
+        default=TRAIN.dec1,
+        help="Full-res decoder stage: 2-conv block (shipped) or one 3x3 conv.",
+    )
+    parser.add_argument(
+        "--color_weight",
+        type=float,
+        default=TRAIN.color_weight,
+        help="Loss weight on the fg/bg color term (LOSS_WEIGHTS default 1.0).",
+    )
     return parser.parse_args()
 
 

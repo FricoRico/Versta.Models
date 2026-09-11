@@ -55,6 +55,8 @@ class TrainDefaults:
     wrapper_width: int = 512
     size: str = "16x4"
     weight_head: str = "1x1"
+    dec1: str = "block"
+    color_weight: float = 1.0
     eval_n: int = 64
     val_seed: int = DATASET.seed
     compile: bool = True
