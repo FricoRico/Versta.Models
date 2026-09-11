@@ -191,6 +191,7 @@ def save_ckpt(model: nn.Module, step: int, path: Path) -> None:
                 "base": getattr(raw, "_base", 16),
                 "levels": raw.levels,
                 "weight_head": raw.weight_head_kind,
+                "dec1": raw.dec1_kind,
             },
         },
         path,
@@ -220,7 +221,10 @@ def train_model(cfg: TrainDefaults, output_dir: Path, resume: Optional[Path]) ->
     )
     base, levels = (int(x) for x in cfg.size.split("x"))
 
-    model = GlyphMatteUNet(base=base, levels=levels, weight_head=cfg.weight_head)
+    model = GlyphMatteUNet(
+        base=base, levels=levels, weight_head=cfg.weight_head,
+        dec1="single" if cfg.dec1 == "single" else "block",
+    )
     model._base = base
     start_step = 0
     if resume:
@@ -277,6 +281,9 @@ def train_model(cfg: TrainDefaults, output_dir: Path, resume: Optional[Path]) ->
 
     train_loader = None
 
+    # Per-run color weight override on top of the config defaults.
+    weights = {**LOSS_WEIGHTS, "color": cfg.color_weight} if cfg.color_weight != LOSS_WEIGHTS["color"] else LOSS_WEIGHTS
+
     model.train()
     t0 = time.time()
     seen = 0
@@ -303,7 +310,7 @@ def train_model(cfg: TrainDefaults, output_dir: Path, resume: Optional[Path]) ->
         for _ in range(cfg.reuse):
             pred = model(img_t)
             ls = losses(pred, tgt_t)
-            loss = sum(LOSS_WEIGHTS[k] * v for k, v in ls.items())
+            loss = sum(weights[k] * v for k, v in ls.items())
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()

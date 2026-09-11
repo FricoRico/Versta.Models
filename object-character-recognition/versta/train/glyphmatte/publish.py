@@ -37,7 +37,8 @@ def emit_safetensors(ckpt: Path, out: Path) -> Dict[str, Any]:
     """Writes the state dict as safetensors; returns the training config."""
     blob = torch.load(ckpt, map_location="cpu", weights_only=True)
     cfg: Dict[str, Any] = {
-        k: blob.get("config", {}).get(k) for k in ("base", "levels", "weight_head")
+        k: blob.get("config", {}).get(k)
+        for k in ("base", "levels", "weight_head", "dec1")
     }
     cfg["step"] = int(blob.get("step", 0))
     sd = {k: v.contiguous() for k, v in blob["state_dict"].items()}
