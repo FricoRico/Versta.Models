@@ -10,14 +10,12 @@ canonical order the app asserts in `Supertonic3VoiceModelFeedTest`:
 declares Male first).
 """
 
-import argparse
 import json
 
-from argparse import ArgumentParser
 from pathlib import Path
 from typing import Dict, List
 
-from .sources import (
+from ..sources import (
     BUNDLE_FILENAME,
     BUNDLE_ID,
     BUNDLE_NAME,
@@ -25,7 +23,7 @@ from .sources import (
     FEED_GENDER_ORDER,
     LANGUAGES,
 )
-from .typing import VoiceRow
+from ..typing import VoiceRow
 
 
 def voice_rows() -> List[VoiceRow]:
@@ -100,33 +98,3 @@ def merge_feed(feed_path: Path, version: str, bundle_bytes: int) -> Path:
         handle.write("\n")
     print(f"feed: {feed_path} updated ({len(entries)} entries)")
     return feed_path
-
-
-def parse_args() -> argparse.Namespace:
-    parser = ArgumentParser(
-        prog="versta.tts feed",
-        description="Merge the supertonic3 entry into the voice-model feed.",
-    )
-    parser.add_argument(
-        "--feed",
-        type=Path,
-        default=Path("models.json"),
-        help="Path of the checked-in voice-model feed JSON.",
-    )
-    parser.add_argument("--version", required=True, help="Bundle version, e.g. v2.0.0.")
-    parser.add_argument(
-        "--bundle",
-        type=Path,
-        required=True,
-        help="The published tarball (size is measured from the file).",
-    )
-    return parser.parse_args()
-
-
-def main() -> None:
-    args = parse_args()
-    merge_feed(args.feed, args.version, args.bundle.stat().st_size)
-
-
-if __name__ == "__main__":
-    main()

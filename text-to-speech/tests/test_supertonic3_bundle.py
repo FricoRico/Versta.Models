@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from versta.tts import build_bundle
-from versta.tts.build_bundle import bundle, lint_bundle, write_tarball
-from versta.tts.config import REQUIRED_BUNDLE_FILES
-from versta.tts.typing import MODEL_STAGES
+from versta.bundle import build_bundle
+from versta.bundle.build_bundle import bundle, lint_bundle, write_tarball
+from versta.config import REQUIRED_BUNDLE_FILES
+from versta.typing import MODEL_STAGES
 
 STYLE_NAMES = ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"]
 

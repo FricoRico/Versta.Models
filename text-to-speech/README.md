@@ -4,7 +4,7 @@ Supertonic 3 voice-model conversion and bundling for the Versta app. The
 `supertonic3` bundle (v2.0.0) is the current ship: Supertonic 3 converted to
 MNN int8.
 
-## Supertonic 3 → MNN (versta.tts)
+## Supertonic 3 → MNN
 
 Pipeline: pinned upstream download → sha256-verified passthroughs →
 MNNConvert per stage (fp32 control, fp16 gate reference, int8 shipped) →
@@ -16,23 +16,23 @@ uv sync
 git submodule update --init vendor/mnn   # MNN 3.6.1, provides MNNConvert
 
 # 1. Convert (fails closed on any upstream content drift)
-uv run python -m versta.tts convert --upstream_revision <commit-sha>
+uv run python -m versta.convert --upstream_revision <commit-sha>
 
 # 2. Verify numerics vs the ONNX fp32 reference (seeded; int8 must gate-pass)
-uv run python -m versta.tts verify \
+uv run python -m versta.verify \
   --snapshot <snapshot dir from step 1> --converted output/supertonic3 \
   --upstream_revision <commit-sha> --output output/supertonic3/verification.json
 
 # 3. Build the shippable bundle (int8-only; ≤120 MB cap enforced)
-uv run python -m versta.tts bundle --converted output/supertonic3 --version v2.0.0
+uv run python -m versta.bundle --converted output/supertonic3 --version v2.0.0
 
 # 4. Record the release in the checked-in conversion ledger (refuses a
 #    failed gate without an explicit --override_reason)
-uv run python -m versta.tts record --converted output/supertonic3 \
+uv run python -m versta.record --converted output/supertonic3 \
   --bundle output/supertonic3-bundle.tar.gz --version v2.0.0
 
 # 5. Merge the feed entry (models.json) with the measured tarball size
-uv run python -m versta.tts feed --version v2.0.0 \
+uv run python -m versta.feed --version v2.0.0 \
   --bundle output/supertonic3-bundle.tar.gz
 ```
 
@@ -44,7 +44,7 @@ uv run python -m versta.tts feed --version v2.0.0 \
   MNN run is repeated bit-exact; the conversion/engine RNG split is a
   contract item with the native engine (seeded `std::mt19937` on the device
   side, 3/6).
-- **Verification gates** live in `versta/tts/config.py`,
+- **Verification gates** live in `versta/config.py`,
   calibrated to the NEU-64 spike table (int8 LSD vs fp32 ≈ 7.5–15 dB is
   expected divergence, not failure; fp16 rows are informational only).
 - **OpenRAIL:** the bundle carries the upstream BigScience Open RAIL-M

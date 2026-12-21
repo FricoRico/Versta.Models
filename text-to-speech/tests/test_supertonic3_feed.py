@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from versta.tts.feed import build_feed_entry, merge_feed, voice_rows
-from versta.tts.sources import LANGUAGES
+from versta.feed.feed import build_feed_entry, merge_feed, voice_rows
+from versta.sources import LANGUAGES
 
 
 def test_voice_rows_are_62_in_canonical_order():
