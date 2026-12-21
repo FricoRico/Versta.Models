@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from versta.supertonic3.ledger import LedgerError, append_entry, load_ledger
-from versta.supertonic3.typing import (
+from versta.tts.ledger import LedgerError, append_entry, load_ledger
+from versta.tts.typing import (
     CONVERSION_LEDGER_SCHEMA,
     LedgerEntry,
     ToolchainRecord,

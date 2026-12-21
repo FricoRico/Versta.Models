@@ -5,9 +5,8 @@ modifying code. More specific conventions live in the nested AGENTS.md files:
 
 - `/translation/AGENTS.md` — Firefox/Bergamot translation model download, bundling and batch export.
 - `/speech-recognition/AGENTS.md` — whisper.cpp (ggml) speech recognition model export and bundling.
-- `/text-to-speech/AGENTS.md` — Kokoro/Piper TTS model conversion (ONNX → ORT), quantization and bundling.
+- `/text-to-speech/AGENTS.md` — Supertonic 3 TTS model conversion to MNN int8 and bundling.
 - `/object-character-recognition/AGENTS.md` — PaddleOCR model export and OmniDocBench-aligned evaluation.
-- `/data/AGENTS.md` — shared runtime data bundles (espeak-ng, open-jtalk).
 
 ## Project identity
 
@@ -29,9 +28,8 @@ its own `versta/` Python package and its own uv-managed virtual environment:
 
 - `translation/` — download and bundle Firefox (Bergamot) translation models. See `/translation/AGENTS.md`.
 - `speech-recognition/` — export whisper.cpp ggml models (+ Silero-VAD) and bundle them. See `/speech-recognition/AGENTS.md`.
-- `text-to-speech/` — convert Kokoro/Piper TTS models to ONNX/ORT and bundle them. See `/text-to-speech/AGENTS.md`.
+- `text-to-speech/` — convert Supertonic 3 TTS models to MNN int8 and bundle them. See `/text-to-speech/AGENTS.md`.
 - `object-character-recognition/` — export PaddleOCR models to ONNX/ORT, bundle them, and evaluate with OmniDocBench. See `/object-character-recognition/AGENTS.md`.
-- `data/` — bundle shared runtime data (espeak-ng data, open-jtalk dictionary). See `/data/AGENTS.md`.
 - `README.md` — per-module human-facing usage documentation; keep in sync. The root `README.md` stays a high-level overview and links out to these.
 
 Per-module layout (repeated in every module):
@@ -39,7 +37,7 @@ Per-module layout (repeated in every module):
 - `versta/<tool>/__main__.py` — CLI entrypoint, invoked as `uv run python -m versta.<tool>` from the module directory.
 - `versta/version.txt` (or `version.txt` at module root) — semantic version (`vX.Y.Z`) read at runtime and stamped into generated metadata. Also the source of the package version via hatchling's `[tool.hatch.version]` regex pattern (the `v` prefix is stripped for the PEP 440 distribution version).
 - `versta/<tool>/metadata.py` — generates the `metadata.json` that ships inside each bundle and that the app parses at runtime.
-- `models.json` (or `data.json` in `data/`) — the catalog definition consumed by the app for model downloads. Contains absolute URLs to `models.versta.app`.
+- `models.json` — the catalog definition consumed by the app for model downloads. Contains absolute URLs to `models.versta.app`.
 - `pyproject.toml` — PEP 621 project definition: dependencies, `requires-python` and the dynamic package version read from `version.txt`.
 - `.python-version` — the module's Python version (3.12 everywhere except `object-character-recognition/`, which needs 3.11 for the Paddle stack). uv selects the interpreter from this file.
 
@@ -81,7 +79,7 @@ Conventions shared by all CLIs:
 - Flag names use snake_case with dashes avoided (`--output_dir`, `--keep_intermediates`; note: `--model-type` in some newer modules — follow the local precedent).
 - Boolean flags are `action="store_true"` with `default=False` unless the local precedent differs (translation's `bundle` uses `str2bool` for `--bidirectional`).
 - `--output_dir` defaults to `Path("output")` and lands in the gitignored `*/output` tree.
-- `--keep_intermediates` / `--keep_input` (and `--keep_downloads` in `data/`) control cleanup of intermediate and input artifacts; default is to clean up.
+- `--keep_intermediates` / `--keep_input` control cleanup of intermediate and input artifacts; default is to clean up.
 - Each `__main__.main()` is importable and callable directly (batch tools call the per-item tools' `main()`); keep argument parsing in `parse_args()` separate from logic in `main()`.
 
 ## Testing & verification

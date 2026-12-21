@@ -2,15 +2,12 @@
 Generate/merge the `supertonic3` entry of the voice-model feed
 (`models.json`, published as `versta_text_to_speech_models.json`).
 
-The envelope is unchanged from the Kokoro entry (id/name/base_model/size/
+The entry carries the voice-model envelope (id/name/base_model/size/
 version/voices/architectures/bundle/checksum); `checksum` stays a URL to
 the published `.sha256` sidecar. The 62 `voices` rows are emitted in the
 canonical order the app asserts in `Supertonic3VoiceModelFeedTest`:
 `LANGUAGES` sorted ascending, each with male then female (`VoiceGender`
 declares Male first).
-
-Removal of the legacy `versta-tts-data` (espeak/open-jtalk) entry is staged
-behind ``--drop-legacy-data-entry`` and lands with workstream 5/6, not here.
 """
 
 import argparse
@@ -29,8 +26,6 @@ from .sources import (
     LANGUAGES,
 )
 from .typing import VoiceRow
-
-LEGACY_DATA_ENTRY_ID = "versta-tts-data"
 
 
 def voice_rows() -> List[VoiceRow]:
@@ -54,7 +49,7 @@ def build_feed_entry(
         base_url (str): Publish root; the version path segment is appended.
     """
     bundle_url = f"{base_url}/{version}/{BUNDLE_FILENAME}"
-    # Same envelope as the Kokoro/OCR entries: the sidecar replaces the
+    # Same envelope as the other model-feed entries: the sidecar replaces the
     # trailing ".gz" (supertonic3-bundle.tar.sha256), matching the bundler's
     # Path.with_suffix(".sha256") output name.
     checksum_url = bundle_url.removesuffix(".gz") + ".sha256"
@@ -71,12 +66,7 @@ def build_feed_entry(
     }
 
 
-def merge_feed(
-    feed_path: Path,
-    version: str,
-    bundle_bytes: int,
-    drop_legacy_data_entry: bool = False,
-) -> Path:
+def merge_feed(feed_path: Path, version: str, bundle_bytes: int) -> Path:
     """
     Idempotently merges the supertonic3 entry into the checked-in feed.
 
@@ -84,9 +74,6 @@ def merge_feed(
         feed_path (Path): Path of models.json.
         version (str): Bundle version.
         bundle_bytes (int): Measured tarball size.
-        drop_legacy_data_entry (bool): Also remove the legacy
-            `versta-tts-data` entry — staged for the 5/6 app release, off
-            by default here.
 
     Raises:
         ValueError: If the feed is malformed or a conflicting `supertonic3`
@@ -107,8 +94,6 @@ def merge_feed(
             break
     if not replaced:
         entries.append(entry)
-    if drop_legacy_data_entry:
-        entries = [e for e in entries if e.get("id") != LEGACY_DATA_ENTRY_ID]
 
     with open(feed_path, "w", encoding="utf-8") as handle:
         json.dump(entries, handle, indent=2)
@@ -119,7 +104,7 @@ def merge_feed(
 
 def parse_args() -> argparse.Namespace:
     parser = ArgumentParser(
-        prog="versta.supertonic3 feed",
+        prog="versta.tts feed",
         description="Merge the supertonic3 entry into the voice-model feed.",
     )
     parser.add_argument(
@@ -135,19 +120,12 @@ def parse_args() -> argparse.Namespace:
         required=True,
         help="The published tarball (size is measured from the file).",
     )
-    parser.add_argument(
-        "--drop_legacy_data_entry",
-        action="store_true",
-        help="Also remove versta-tts-data (staged for the 5/6 app release).",
-    )
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
-    merge_feed(
-        args.feed, args.version, args.bundle.stat().st_size, args.drop_legacy_data_entry
-    )
+    merge_feed(args.feed, args.version, args.bundle.stat().st_size)
 
 
 if __name__ == "__main__":

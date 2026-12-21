@@ -294,7 +294,7 @@ def _print_table(report: VerificationReport) -> None:
 
 def parse_args() -> argparse.Namespace:
     parser = ArgumentParser(
-        prog="versta.supertonic3 verify",
+        prog="versta.tts verify",
         description="Seeded numerics verification of MNN conversions vs the ONNX reference.",
     )
     parser.add_argument(
