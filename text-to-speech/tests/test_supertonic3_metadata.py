@@ -2,7 +2,7 @@
 
 import json
 
-from versta.supertonic3.metadata import build_metadata, write_metadata
+from versta.tts.metadata import build_metadata, write_metadata
 
 
 def test_metadata_matches_app_contract(tmp_path):

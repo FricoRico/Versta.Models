@@ -7,7 +7,7 @@ MNN bundle the Versta app ships, with the fp16 set produced as the
 quality-gate reference (NEU-64 decision: fp16 is verified against, never
 co-shipped).
 
-Subcommands (see `python -m versta.supertonic3 --help`):
+Subcommands (see `python -m versta.tts --help`):
 
 - ``convert`` — download the pinned upstream revision, verify the
   byte-identical passthroughs by sha256, and run MNNConvert per stage

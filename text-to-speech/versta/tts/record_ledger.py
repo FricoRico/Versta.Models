@@ -78,7 +78,7 @@ def record(
 
 def parse_args() -> argparse.Namespace:
     parser = ArgumentParser(
-        prog="versta.supertonic3 record",
+        prog="versta.tts record",
         description="Append the shipped bundle to the checked-in conversion ledger.",
     )
     parser.add_argument(

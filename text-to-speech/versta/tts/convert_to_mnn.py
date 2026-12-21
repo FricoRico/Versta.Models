@@ -329,7 +329,7 @@ def convert_all(
 
 def parse_args() -> argparse.Namespace:
     parser = ArgumentParser(
-        prog="versta.supertonic3 convert",
+        prog="versta.tts convert",
         description="Convert Supertonic 3 upstream ONNX stages to MNN (fp32/fp16/int8).",
     )
     parser.add_argument(

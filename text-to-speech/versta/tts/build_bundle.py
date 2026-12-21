@@ -175,7 +175,7 @@ def bundle(converted_dir: Path, output_dir: Path, version: str) -> Tuple[Path, P
 
 def parse_args() -> argparse.Namespace:
     parser = ArgumentParser(
-        prog="versta.supertonic3 bundle",
+        prog="versta.tts bundle",
         description="Build the shippable supertonic3 bundle tarball + sha256.",
     )
     parser.add_argument(
