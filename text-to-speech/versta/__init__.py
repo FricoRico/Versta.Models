@@ -7,7 +7,7 @@ MNN bundle the Versta app ships, with the fp16 set produced as the
 quality-gate reference (NEU-64 decision: fp16 is verified against, never
 co-shipped).
 
-Subcommands (see `python -m versta.tts --help`):
+Tools (each run as ``python -m versta.<tool> <args>``):
 
 - ``convert`` — download the pinned upstream revision, verify the
   byte-identical passthroughs by sha256, and run MNNConvert per stage
@@ -18,6 +18,8 @@ Subcommands (see `python -m versta.tts --help`):
 - ``bundle`` — assemble `supertonic3-bundle.tar.gz` (+ `.sha256`) with
   metadata.json, LICENSE, generated README/NOTICE (OpenRAIL obligations),
   and the bundle-lint gate (required files, ≤ 120 MB int8 cap).
+- ``record`` — append the shipped version to the checked-in conversion
+  ledger; refuses a failed gate without an explicit ``--override_reason``.
 - ``feed`` — generate/merge the `supertonic3` entry of `models.json`
   (62 voice rows, canonical order pinned by the app-side feed test).
 

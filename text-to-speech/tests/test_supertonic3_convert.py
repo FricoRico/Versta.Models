@@ -2,7 +2,7 @@
 
 import pytest
 
-from versta.tts.convert_to_mnn import NIL_UUID, canonicalize_mnn_uuid
+from versta.convert.convert_to_mnn import NIL_UUID, canonicalize_mnn_uuid
 
 
 def test_canonicalize_replaces_random_uuid(tmp_path):

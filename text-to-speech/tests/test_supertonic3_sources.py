@@ -1,7 +1,7 @@
 """Upstream source pins: the download pattern set covers every pinned file."""
 
-from versta.tts.convert_to_mnn import ALL_UPSTREAM_PATTERNS
-from versta.tts.sources import (
+from versta.convert.convert_to_mnn import ALL_UPSTREAM_PATTERNS
+from versta.sources import (
     EXPECTED_SHA256,
     LICENSE_UPSTREAM_PATH,
     ONNX_FILES,

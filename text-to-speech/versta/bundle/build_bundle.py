@@ -16,20 +16,18 @@ Lint is fail-fast: a bundle missing a required file, the LICENSE, or
 exceeding the 120 MB int8 cap is never produced.
 """
 
-import argparse
 import gzip
 import json
 import tarfile
 
-from argparse import ArgumentParser
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-from .config import BUNDLE_SIZE_CAP_BYTES, REQUIRED_BUNDLE_FILES
-from .convert_to_mnn import sha256_file
-from .metadata import build_metadata
-from .sources import BUNDLE_FILENAME
-from .typing import MODEL_STAGES
+from ..config import BUNDLE_SIZE_CAP_BYTES, REQUIRED_BUNDLE_FILES
+from ..convert.convert_to_mnn import sha256_file
+from ..metadata import build_metadata
+from ..sources import BUNDLE_FILENAME
+from ..typing import MODEL_STAGES
 
 README_TEMPLATE = """# Supertonic 3 — Versta on-device voice bundle
 
@@ -171,33 +169,3 @@ def bundle(converted_dir: Path, output_dir: Path, version: str) -> Tuple[Path, P
     print(f"bundle: {tarball} ({tarball.stat().st_size} bytes)")
     print(f"sha256: {checksum.read_text().strip()}")
     return tarball, checksum
-
-
-def parse_args() -> argparse.Namespace:
-    parser = ArgumentParser(
-        prog="versta.tts bundle",
-        description="Build the shippable supertonic3 bundle tarball + sha256.",
-    )
-    parser.add_argument(
-        "--converted",
-        type=Path,
-        required=True,
-        help="Conversion output dir (from `convert`).",
-    )
-    parser.add_argument(
-        "--output_dir",
-        type=Path,
-        default=Path("output"),
-        help="Directory the tarball and .sha256 are written to.",
-    )
-    parser.add_argument("--version", required=True, help="Bundle version, e.g. v2.0.0.")
-    return parser.parse_args()
-
-
-def main() -> None:
-    args = parse_args()
-    bundle(args.converted, args.output_dir, args.version)
-
-
-if __name__ == "__main__":
-    main()

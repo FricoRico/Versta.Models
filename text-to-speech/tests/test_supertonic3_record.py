@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from versta.tts.ledger import LedgerError, load_ledger
-from versta.tts.record_ledger import record
+from versta.ledger import LedgerError, load_ledger
+from versta.record.record_ledger import record
 
 
 def _workspace(tmp_path, passed=True):

@@ -10,17 +10,15 @@ the shipped bundle hash ride together, so the ledger alone answers "what
 shipped, from what, proven how?".
 """
 
-import argparse
 import json
 
-from argparse import ArgumentParser
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from .convert_to_mnn import sha256_file
-from .ledger import append_entry, ledger_path
-from .typing import LedgerEntry, UpstreamRecord, VerificationReport
+from ..convert.convert_to_mnn import sha256_file
+from ..ledger import append_entry
+from ..typing import LedgerEntry, UpstreamRecord, VerificationReport
 
 MODULE_ROOT = Path(__file__).resolve().parents[2]
 
@@ -74,44 +72,3 @@ def record(
         override_reason=override_reason,
     )
     return append_entry(ledger_file, entry)
-
-
-def parse_args() -> argparse.Namespace:
-    parser = ArgumentParser(
-        prog="versta.tts record",
-        description="Append the shipped bundle to the checked-in conversion ledger.",
-    )
-    parser.add_argument(
-        "--converted",
-        type=Path,
-        required=True,
-        help="Conversion output dir (from `convert`, with verify's JSON report).",
-    )
-    parser.add_argument(
-        "--bundle",
-        type=Path,
-        required=True,
-        help="The tarball produced by `bundle`.",
-    )
-    parser.add_argument("--version", required=True, help="Bundle version, e.g. v2.0.0.")
-    parser.add_argument(
-        "--ledger",
-        type=Path,
-        default=ledger_path(MODULE_ROOT),
-        help="Ledger document; defaults to the checked-in evals/ledger file.",
-    )
-    parser.add_argument(
-        "--override_reason",
-        default=None,
-        help="Non-empty reason, required when the verification gate failed.",
-    )
-    return parser.parse_args()
-
-
-def main() -> None:
-    args = parse_args()
-    record(args.converted, args.bundle, args.version, args.ledger, args.override_reason)
-
-
-if __name__ == "__main__":
-    main()
