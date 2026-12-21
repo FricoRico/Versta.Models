@@ -23,7 +23,9 @@ uv run python -m versta.verify \
   --snapshot <snapshot dir from step 1> --converted output/supertonic3 \
   --upstream_revision <commit-sha> --output output/supertonic3/verification.json
 
-# 3. Build the shippable bundle (int8-only; ≤120 MB cap enforced)
+# 3. Build the shippable bundle (int8-only; ≤120 MB cap enforced). The
+#    tarball uses the two-level STT layout: a root metadata.json manifest
+#    plus the model tree under supertonic3/.
 uv run python -m versta.bundle --converted output/supertonic3 --version v2.0.0
 
 # 4. Record the release in the checked-in conversion ledger (refuses a

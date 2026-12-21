@@ -1,7 +1,9 @@
 """
 Assemble and lint the shippable `supertonic3-bundle.tar.gz`.
 
-Bundle contents (NEU-68 scope + NEU-64 OpenRAIL obligations):
+The tarball uses the two-level STT layout: a root ``metadata.json`` bundle
+manifest (see ``build_bundle_metadata``) plus the model tree under
+``supertonic3/``:
 
 - the four int8 ``.mnn`` stages (fp16/fp32 stay out — gate references only);
 - the byte-identical passthroughs (``tts.json``, ``unicode_indexer.json``,
@@ -10,7 +12,8 @@ Bundle contents (NEU-68 scope + NEU-64 OpenRAIL obligations):
   ships none — we must carry the text);
 - a generated README with the prominent modification notice (§III.4):
   what was converted, quantization level, source revision, build date;
-- ``metadata.json`` in the app-load contract shape (see metadata.py).
+- ``metadata.json`` in the per-model app-load contract shape (see
+  metadata.py).
 
 Lint is fail-fast: a bundle missing a required file, the LICENSE, or
 exceeding the 120 MB int8 cap is never produced.
@@ -23,10 +26,10 @@ import tarfile
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-from ..config import BUNDLE_SIZE_CAP_BYTES, REQUIRED_BUNDLE_FILES
+from ..config import BUNDLE_SIZE_CAP_BYTES, MODEL_ROOT_FILES, REQUIRED_BUNDLE_FILES
 from ..convert.convert_to_mnn import sha256_file
-from ..metadata import build_metadata
-from ..sources import BUNDLE_FILENAME
+from ..metadata import build_bundle_metadata, build_metadata, write_metadata
+from ..sources import BUNDLE_FILENAME, BUNDLE_ID
 from ..typing import MODEL_STAGES
 
 README_TEMPLATE = """# Supertonic 3 — Versta on-device voice bundle
@@ -50,8 +53,8 @@ steps) are unchanged from upstream; see `tts.json`.
 
 def assemble_bundle_dir(converted_dir: Path, staging: Path) -> Path:
     """
-    Copies the int8 set + passthroughs + license + generated docs into a
-    staging root shaped exactly like the app-facing "model root".
+    Copies the int8 set + passthroughs + license into ``staging/supertonic3/``
+    (the app-facing model root of the two-level bundle).
 
     Raises:
         FileNotFoundError: If any required conversion output is missing.
@@ -60,20 +63,21 @@ def assemble_bundle_dir(converted_dir: Path, staging: Path) -> Path:
 
     if staging.exists():
         shutil.rmtree(staging)
-    staging.mkdir(parents=True)
+    model_root = staging / BUNDLE_ID
+    model_root.mkdir(parents=True)
     for stage in MODEL_STAGES:
         source = converted_dir / "int8" / f"{stage}.mnn"
         if not source.exists():
             raise FileNotFoundError(f"missing int8 stage {source} — run convert first")
-        shutil.copy2(source, staging / f"{stage}.mnn")
+        shutil.copy2(source, model_root / f"{stage}.mnn")
     passthrough_root = converted_dir / "passthrough"
-    for relative in REQUIRED_BUNDLE_FILES:
+    for relative in MODEL_ROOT_FILES:
         if relative.endswith(".mnn") or relative in ("README.md", "metadata.json"):
             continue
         source = passthrough_root / relative
         if not source.exists():
             raise FileNotFoundError(f"missing passthrough {source} — run convert first")
-        target = staging / relative
+        target = model_root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
     return staging
@@ -105,8 +109,9 @@ def lint_bundle(staging: Path) -> List[str]:
         if not (staging / relative).exists():
             violations.append(f"missing required file: {relative}")
     metadata = build_metadata(version="__lint__")
+    model_root = staging / BUNDLE_ID
     for section in metadata["files"]["inference"]["models"].values():
-        if not (staging / section).exists():
+        if not (model_root / section).exists():
             violations.append(f"metadata.json references missing file: {section}")
     return violations
 
@@ -158,10 +163,11 @@ def bundle(converted_dir: Path, output_dir: Path, version: str) -> Tuple[Path, P
     with open(converted_dir / "conversion-record.json", encoding="utf-8") as handle:
         record = json.load(handle)
     assemble_bundle_dir(converted_dir, staging)
-    write_readme(staging, record)
-    metadata = build_metadata(version)
+    model_root = staging / BUNDLE_ID
+    write_readme(model_root, record)
+    write_metadata(model_root, version)
     with open(staging / "metadata.json", "w", encoding="utf-8") as handle:
-        json.dump(metadata, handle, indent=2)
+        json.dump(build_bundle_metadata(version), handle, indent=2)
     violations = lint_bundle(staging)
     if violations:
         raise RuntimeError("bundle lint failed: " + "; ".join(violations))

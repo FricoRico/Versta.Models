@@ -43,9 +43,12 @@ threshold table calibrated on the NEU-64 spike data. Fails closed.
 
 ### `versta.bundle`
 
-Assembles `supertonic3-bundle.tar.gz` (+ `.sha256`) with `metadata.json`,
-`LICENSE`, the generated README/NOTICE (OpenRAIL obligations), and runs the
-bundle-lint gate (required files, ≤ 120 MB int8 cap).
+Assembles `supertonic3-bundle.tar.gz` (+ `.sha256`) in the two-level STT
+layout: a root `metadata.json` bundle manifest plus the model tree under
+`supertonic3/` (the four `.mnn` stages, `tts.json`,
+`unicode_indexer.json`, `voice_styles/`, `LICENSE`, the generated
+README/NOTICE, and the model `metadata.json`). Runs the bundle-lint gate
+(required files, ≤ 120 MB int8 cap).
 
 ### `versta.record`
 
