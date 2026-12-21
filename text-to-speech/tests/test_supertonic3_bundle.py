@@ -8,12 +8,26 @@ from pathlib import Path
 
 import pytest
 
+from versta import sources
 from versta.bundle import build_bundle
 from versta.bundle.build_bundle import bundle, lint_bundle, write_tarball
 from versta.config import REQUIRED_BUNDLE_FILES
+from versta.metadata import build_bundle_metadata, write_metadata
+from versta.sources import BUNDLE_ID
 from versta.typing import MODEL_STAGES
 
 STYLE_NAMES = ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"]
+
+EXPECTED_TARBALL_NAMES = sorted(
+    ["metadata.json"]
+    + [f"{BUNDLE_ID}/{stage}.mnn" for stage in MODEL_STAGES]
+    + [
+        f"{BUNDLE_ID}/{name}"
+        for name in ("tts.json", "unicode_indexer.json", "LICENSE", "README.md")
+    ]
+    + [f"{BUNDLE_ID}/metadata.json"]
+    + [f"{BUNDLE_ID}/voice_styles/{name}.json" for name in STYLE_NAMES]
+)
 
 
 def _fake_converted(tmp_path: Path, name: str = "converted") -> Path:
@@ -41,17 +55,55 @@ def _fake_converted(tmp_path: Path, name: str = "converted") -> Path:
     return converted
 
 
+def _staged_bundle(tmp_path: Path) -> Path:
+    """A complete staged bundle: assemble + README + both manifests."""
+    converted = _fake_converted(tmp_path)
+    staging = tmp_path / "staging"
+    build_bundle.assemble_bundle_dir(converted, staging)
+    record = json.loads((converted / "conversion-record.json").read_text())
+    model_root = staging / BUNDLE_ID
+    build_bundle.write_readme(model_root, record)
+    write_metadata(model_root, "v2.0.0")
+    with open(staging / "metadata.json", "w", encoding="utf-8") as handle:
+        json.dump(build_bundle_metadata("v2.0.0"), handle, indent=2)
+    return staging
+
+
 def test_full_bundle_contains_every_required_file(tmp_path):
     tarball, checksum = bundle(_fake_converted(tmp_path), tmp_path / "out", "v2.0.0")
     assert checksum.exists()
     with tarfile.open(tarball) as tar:
         names = sorted(tar.getnames())
+    assert names == EXPECTED_TARBALL_NAMES
     assert names == sorted(REQUIRED_BUNDLE_FILES)
     with tarfile.open(tarball) as tar:
-        readme = tar.extractfile("README.md").read().decode()
-        metadata = json.loads(tar.extractfile("metadata.json").read().decode())
-    assert metadata["version"] == "v2.0.0"
+        readme = tar.extractfile(f"{BUNDLE_ID}/README.md").read().decode()
+        root_manifest = json.loads(tar.extractfile("metadata.json").read().decode())
+        model_manifest = json.loads(
+            tar.extractfile(f"{BUNDLE_ID}/metadata.json").read().decode()
+        )
     assert "Open RAIL-M" in readme and "deadbeef" in readme
+    languages = list(sources.LANGUAGES)
+    assert root_manifest == {
+        "id": BUNDLE_ID,
+        "version": "v2.0.0",
+        "languages": languages,
+        "modules": ["synthesis"],
+        "metadata": [
+            {
+                "directory": BUNDLE_ID,
+                "languages": languages,
+                "module": "synthesis",
+            }
+        ],
+    }
+    assert len(languages) == 31
+    assert model_manifest["id"] == BUNDLE_ID
+    assert model_manifest["languages"] == languages
+    with tarfile.open(tarball) as tar:
+        present = set(tar.getnames())
+    for referenced in model_manifest["files"]["inference"]["models"].values():
+        assert f"{BUNDLE_ID}/{referenced}" in present
 
 
 def test_bundle_is_byte_reproducible(tmp_path):
@@ -82,11 +134,23 @@ def test_bundle_refuses_staging_alias(tmp_path):
     assert (converted / "int8" / "vocoder.mnn").exists()
 
 
-def test_lint_fails_closed_on_missing_license(tmp_path):
-    staging = tmp_path / "supertonic3"
-    build_bundle.assemble_bundle_dir(_fake_converted(tmp_path), staging)
-    (staging / "LICENSE").unlink()
-    assert any("LICENSE" in v for v in lint_bundle(staging))
+def test_lint_accepts_a_complete_bundle(tmp_path):
+    assert lint_bundle(_staged_bundle(tmp_path)) == []
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [
+        f"{BUNDLE_ID}/LICENSE",
+        f"{BUNDLE_ID}/README.md",
+        f"{BUNDLE_ID}/vocoder.mnn",
+        "metadata.json",
+    ],
+)
+def test_lint_fails_closed_on_missing_file(tmp_path, relative):
+    staging = _staged_bundle(tmp_path)
+    (staging / relative).unlink()
+    assert any(relative in violation for violation in lint_bundle(staging))
 
 
 def test_assemble_fails_fast_on_missing_stage(tmp_path):

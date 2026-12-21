@@ -7,6 +7,7 @@ steady-state values change with the data that justifies them, not ad hoc.
 
 from typing import Dict, List
 
+from .sources import BUNDLE_ID
 from .typing import MODEL_STAGES
 
 #: Numerics gate for the shipped int8 set. Calibrated to the NEU-64 spike
@@ -37,9 +38,10 @@ FP32_CONTROL_GATE: Dict[str, float] = {"min_snr_db": 50.0, "min_cosine": 0.9999}
 #: Published tarball budget (2/6 scope): 120 MB for the int8 bundle.
 BUNDLE_SIZE_CAP_BYTES: int = 120 * 1024 * 1024
 
-#: The bundle's complete file inventory (app model root). Lint fails closed
-#: on any absence — no partial bundle may be produced.
-REQUIRED_BUNDLE_FILES: List[str] = (
+#: The bundled model's complete file inventory (relative to its model root
+#: directory). Lint fails closed on any absence — no partial bundle may be
+#: produced.
+MODEL_ROOT_FILES: List[str] = (
     [f"{stage}.mnn" for stage in MODEL_STAGES]
     + ["tts.json", "unicode_indexer.json", "LICENSE", "README.md", "metadata.json"]
     + [
@@ -47,6 +49,12 @@ REQUIRED_BUNDLE_FILES: List[str] = (
         for name in ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"]
     ]
 )
+
+#: The tarball's complete file inventory: the root bundle manifest plus the
+#: model tree under the `supertonic3/` directory (STT two-level layout).
+REQUIRED_BUNDLE_FILES: List[str] = ["metadata.json"] + [
+    f"{BUNDLE_ID}/{relative}" for relative in MODEL_ROOT_FILES
+]
 
 #: MNN runtime-manager config for the verification runs. Mirrors the
 #: NEU-64 spike's host settings (`{"backend": cpu, "precision": "low",

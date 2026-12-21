@@ -29,6 +29,24 @@ MODEL_STAGES: List[ModelStage] = [
 PRECISIONS: List[Precision] = ["fp32", "fp16", "int8"]
 
 
+class BundleModuleMetadata(TypedDict):
+    """One module entry inside the root bundle manifest."""
+
+    directory: str  # model directory inside the tarball, e.g. "supertonic3"
+    languages: List[str]  # ISO codes the module supports
+    module: str  # module kind, e.g. "synthesis"
+
+
+class BundleMetadata(TypedDict):
+    """Root bundle manifest (SpeechRecognitionBundleMetadata-shaped)."""
+
+    id: str  # bundle id matching the catalog id, e.g. "supertonic3"
+    version: str
+    languages: List[str]  # union of the module languages
+    modules: List[str]  # module kinds present, e.g. ["synthesis"]
+    metadata: List[BundleModuleMetadata]
+
+
 class SourcePin(TypedDict):
     """A single upstream file pinned by content hash."""
 
