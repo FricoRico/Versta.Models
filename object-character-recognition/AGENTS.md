@@ -10,7 +10,7 @@ This module exports PaddleOCR models to the on-device runtime format (MNN,
 int8 weight-quantized) and bundles them for side-loading into the Versta app.
 
 - Supported upstream: the official PP-OCRv6/PaddleX inference tars (PIR format), the PULC language classifier (PaddleClas, legacy pdmodel format), and the DocAligner `lcnet050` corner-regression model (DocsaidLab; ready ONNX from an HTTP mirror, no tar/paddle2onnx step). The catalog lives in `export/definitions.py` — guard against undocumented formats.
-- Five module kinds exist: `detector`, `recognizer`, `scriptClassifier`, `textlineOrientation`, `aligner`. Recognizers carry a per-tier character dictionary (`*_keys.txt`); the tiny and small tiers have different charsets (tiny drops Japanese kana) — always extract each tier's own dictionary from its `inference.yml`. Aligners skip the Paddle toolchain entirely (`pipeline.py` branches on kind).
+- Five module kinds exist: `detector`, `recognizer`, `scriptClassifier`, `textlineOrientation`, `aligner`. Every model lands in its own pack sub-folder (tar stem minus `_infer`) with a self-contained `metadata.json` (`module`/`languages`/`files`, recognizers also embed their `vocab` file name); the bundle step aggregates these into the tar-root metadata.json (`{directory, module, languages}` per folder) plus top-level `modules`/`languages` lists. Recognizers carry a per-lane character vocabulary (`*_vocab.txt`); the v6 tiny and v6 small tiers have different charsets (tiny drops Japanese kana and Pali — Pali falls back to the PP-OCRv5 latin lane) — always extract each lane's own dictionary from its `inference.yml`. Aligners skip the Paddle toolchain entirely (`pipeline.py` branches on kind).
 - Heavy dependencies: `paddlepaddle`, `paddle2onnx` (>=2.1, required for PIR), `onnx`, `pyyaml`, `tqdm`. This module has its own `.venv` (Python 3.11) — do not share environments across modules.
 - Native toolchain: `MNNConvert` is built from the vendored MNN source submodule (`vendor/mnn`, pinned to the `3.6.1` release tag) and needs **GCC (g++) and CMake** on PATH. On immutable distros run it inside a toolbox container.
 
@@ -26,13 +26,13 @@ Downloads the official upstream tars and converts them to MNN int8, producing th
 uv run python -m versta.export --output_dir ./output
 ```
 
-- Output lands in `<output_dir>/paddle-ocr-v6/`: three detector variants (full, `half` — exact, shipped for live mode — and `quarter`, stills-only), both recognizer tiers with their keys files, `PULC_int8.mnn`, `textline_ori_x0_25_wq8.mnn`, `docaligner_lcnet050_int8.mnn`, and `manifest.json` (per-file name/sizeBytes/sha256/role/script/priority). The manifest merges by file name, so `--models` re-runs update entries without wiping the rest of the pack.
+- Output lands in `<output_dir>/paddle-ocr-v6/`: one sub-folder per model — `PP-OCRv6_tiny_det/` (three detector variants: full, `half` — exact, shipped for live mode — and `quarter`, stills-only), `PP-OCRv6_tiny_rec/` (latin slot, 47 languages, no Japanese kana or Pali) and `PP-OCRv6_small_rec/` (cj slot, zh/zt/ja + Latin alphabet), eight PP-OCRv5 mobile fallback recognizers (`latin_v5` = Pali, korean, cyrillic, arabic, devanagari, tamil, telugu, thai), and `language_classification/`, `PP-LCNet_x0_25_textline_ori/`, `docaligner_lcnet050/`, `glyphmatte/`. Each folder owns its `metadata.json`, so `--models` re-runs only rewrite their folder.
 - Pipeline per model: download tar → extract → `paddle2onnx` (opset 14 for PIR, opset 11 for PULC) → `MNNConvert -f ONNX --bizCode biz --weightQuantBits 8`. Detector variants fold the DBNet head deconvs into 1x1 convolutions (`export/fold_deconv.py`, ported from translator-rs, MIT).
 - `--models` restricts the run to specific tar stems; `--mnnconvert` points at a prebuilt converter binary (otherwise the vendored submodule is built on first use); `--keep_intermediates` keeps tars/extracted models/ONNX.
 
 ### `versta.train.glyphmatte` + `versta.dataset.glyphmatte`
 
-Training pipeline for the glyph-matte U-Net (`glyphmatte_int8.mnn`, manifest
+Training pipeline for the glyph-matte U-Net (`glyphmatte_int8.mnn`, metadata
 role `glyphmatte`; four named outputs: matte, weight, foreground, background).
 
 - Dataset synthesis lives in `versta/dataset/glyphmatte/` (`config`,
@@ -69,7 +69,7 @@ checked-in `models.json` catalog entry:
 uv run python -m versta.bundle
 ```
 
-- `--input_dir` defaults to `output/<PACK_NAME>` (the export pack); every manifest entry is verified (exists, size, sha256) before bundling. Files are stored flat at the archive root, including `manifest.json`.
+- `--input_dir` defaults to `output/<PACK_NAME>` (the export pack); every metadata entry is verified (file exists) before bundling. Files are stored flat at the archive root along with a bundle-level `metadata.json` (`{version, id, architecture, base_model, metadata: [...]}`), mirroring the translation module.
 - Produces `<output_dir>/<unique_id>-bundle.tar.gz` + `.tar.sha256` and updates `models.json` in place: version (from `versta/version.txt`), tarball size, and `models.versta.app` bundle/checksum URLs. `id`, `name`, `architectures` and `languages` are preserved.
 - Stdlib only; the legacy multi-input-dir metadata extraction (`metadata.py`/`language.py`) was removed with the ORT export.
 - The catalog is **single-generation**: the app bakes `models.json` at build time, so entry `size`/URLs must match what the models host actually serves, and the entry is repointed (both here and on the host) only when the app's supported bundle generation switches. Bundler runs never add, remove, or stamp entries.

@@ -49,6 +49,7 @@ def load_model(
         base=int(cfg.get("base", 16)),
         levels=int(cfg.get("levels", 4)),
         weight_head=str(cfg.get("weight_head", cfg.get("bold_head", "1x1"))),
+        dec1=str(cfg.get("dec1", "block")),
     )
     sd = blob["state_dict"]
     if not any(k.startswith("weight_head") for k in sd):

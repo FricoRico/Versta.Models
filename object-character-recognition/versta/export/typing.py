@@ -9,16 +9,6 @@ ModelKind = Literal[
     "glyphmatte",
 ]
 
-ManifestRole = Literal[
-    "detector",
-    "recognizer",
-    "scriptClassifier",
-    "textlineOrientation",
-    "keys",
-    "aligner",
-    "glyphmatte",
-]
-
 
 class HfSource(TypedDict):
     repo_id: str
@@ -30,27 +20,22 @@ class ModelSpec(TypedDict):
     url: NotRequired[str]
     hf: NotRequired[HfSource]
     kind: ModelKind
-    note: NotRequired[str]
     opset: int
     pir: bool
     tier: str
-    script: str
+    script: str  # recognition lane: "latin"/"cj" for v6, V5_SCRIPT_STEMS key for v5
 
 
-class ManifestFile(TypedDict, total=False):
-    name: str
-    sizeBytes: int
-    sha256: str
-    role: ManifestRole
-    script: str
+class FolderFile(TypedDict):
+    inference: str
+    vocab: NotRequired[str]
     priority: int
-    note: str
 
 
-class Manifest(TypedDict):
-    version: str
-    pack: str
-    files: List[ManifestFile]
+class FolderMetadata(TypedDict):
+    module: ModelKind
+    languages: List[str]
+    files: List[FolderFile]
 
 
 FoldVariants = Dict[str, List[str]]
