@@ -260,6 +260,177 @@ def test_digit_preservation(source, output, expected):
     assert digit_preservation(source, output) is expected
 
 
+@pytest.mark.parametrize(
+    "source,output",
+    [
+        # WRK-18 weekly sweep 50743907229, time-04: the same whole hour is
+        # written 12h with explicit PM on one side and 24h on the other.
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Tinc una reserva a les 20h per a 2 persones.",
+        ),
+        (
+            "Ich habe eine Reservierung um 20 Uhr für 2 Personen.",
+            "I have a reservation at 8 p.m. for 2 people.",
+        ),
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Minulla on varaus klo 20 2 hengelle.",
+        ),
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "J'ai une réservation à 20h pour 2 personnes.",
+        ),
+        (
+            "J'ai une réservation à 20 h pour 2 personnes.",
+            "I have a reservation at 8 p.m. for 2 people.",
+        ),
+        (
+            "Imam rezervaciju u 20 sati za 2 osobe.",
+            "I have a reservation at 8pm for 2 people.",
+        ),
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Ho una prenotazione alle 20 per 2 persone.",
+        ),
+        (
+            "Tenho uma reserva às 20h para 2 pessoas.",
+            "I have a reservation at 8pm for 2 people.",
+        ),
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Imam rezervacijo ob 20. uri za 2 osebi.",
+        ),
+    ],
+)
+def test_digit_preservation_whole_hour_fixtures(source, output):
+    assert digit_preservation(source, output) is True
+
+
+_WHOLE_HOUR_24H = [
+    "Tinc una reserva a les 21h per a 4 persones.",
+    "Ich habe eine Reservierung um 21 Uhr für 4 Personen.",
+    "Minulla on varaus klo 21 4 hengelle.",
+    "J'ai une réservation à 21 h pour 4 personnes.",
+    "Imam rezervaciju u 21 sati za 4 osobe.",
+    "Ho una prenotazione alle 21 per 4 persone.",
+    "Tenho uma reserva às 21h para 4 pessoas.",
+    "Imam rezervacijo ob 21. uri za 4 osebi.",
+]
+
+
+@pytest.mark.parametrize("translated", _WHOLE_HOUR_24H)
+def test_digit_preservation_whole_hour_generalizes(translated):
+    # Different hour and party size than the fixtures, in both directions.
+    assert (
+        digit_preservation("I have a reservation at 9 pm for 4 people.", translated)
+        is True
+    )
+    assert (
+        digit_preservation(translated, "I have a reservation at 9 pm for 4 people.")
+        is True
+    )
+
+
+def test_digit_preservation_whole_hour_persian_digits():
+    assert (
+        digit_preservation(
+            "I have a reservation at 8 pm for 2 people.",
+            "Ich habe eine Reservierung um ۲۰ Uhr für ۲ Personen.",
+        )
+        is True
+    )
+
+
+@pytest.mark.parametrize(
+    "source,output",
+    [
+        # changed hour
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Ich habe eine Reservierung um 21 Uhr für 2 Personen.",
+        ),
+        # leading zero: 08:00 is not 8 pm, so the fallback must not use % 12
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Ich habe eine Reservierung um 08 Uhr für 2 Personen.",
+        ),
+        # AM marker is outside the fallback
+        (
+            "I have a reservation at 8 am for 2 people.",
+            "Ich habe eine Reservierung um 20 Uhr für 2 Personen.",
+        ),
+        (
+            "Ich habe eine Reservierung um 20 Uhr für 2 Personen.",
+            "I have a reservation at 8 a.m. for 2 people.",
+        ),
+        # changed or missing party size
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Ich habe eine Reservierung um 20 Uhr für 3 Personen.",
+        ),
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Ich habe eine Reservierung um 20 Uhr für Personen.",
+        ),
+        (
+            "I have a reservation at 8 pm for 3 people.",
+            "Ho una prenotazione alle 20 per 2 persone.",
+        ),
+        (
+            "I have a reservation at 8 pm for 1 person.",
+            "Ho una prenotazione alle 20 per 2 persone.",
+        ),
+        # a spelled-out count must not satisfy the literal party size
+        (
+            "Ich habe eine Reservierung um 20 Uhr für 2 Personen.",
+            "I have a reservation at 8 pm for two people.",
+        ),
+        # range
+        ("I have a reservation from 8 pm to 10 pm.", "von 20 bis 22 Uhr."),
+        # extra clock hidden in words, as source and as output
+        (
+            "Ich habe eine Reservierung um neun Uhr oder um 20 Uhr für 2 Personen.",
+            "I have a reservation at 8 pm for 2 people.",
+        ),
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Ich habe eine Reservierung um neun Uhr oder um 20 Uhr für 2 Personen.",
+        ),
+        (
+            "Ho una prenotazione alle nove o alle 20 per 2 persone.",
+            "I have a reservation at 8 pm for 2 people.",
+        ),
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Ho una prenotazione alle nove o alle 20 per 2 persone.",
+        ),
+        # extra quantity
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Ich habe eine Reservierung um 20 Uhr für 2 Personen und drei Kinder.",
+        ),
+        # minutes are outside the whole-hour fallback
+        (
+            "I have a reservation at 8:30 pm for 2 people.",
+            "Ich habe eine Reservierung um 20 Uhr für 2 Personen.",
+        ),
+        # no clock marker
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Ich habe 20 Tickets für 2 Personen.",
+        ),
+        # the party size is not reused as the hour
+        (
+            "I have a reservation at 8 pm for 20 people.",
+            "Ich habe eine Reservierung für 20 Personen.",
+        ),
+    ],
+)
+def test_digit_preservation_whole_hour_negatives(source, output):
+    assert digit_preservation(source, output) is False
+
+
 # ---------------------------------------------------------------------------
 # Corpus loading / validation
 # ---------------------------------------------------------------------------
