@@ -42,7 +42,7 @@ what may publish — treat it like moving a pin (dedicated commit).
 cd translation
 
 # 1. Build the bytes (dry run; gate skipped — the bundle is not evidence yet)
-uv run python -m versta.batch --input_file models.json --output_dir ./output/export \
+uv run python -m versta.batch --version v2.0.0 --input_file models.json --output_dir ./output/export \
     --skip_publish_gate
 
 # 2. Probe the produced bundle on the reference runner (arm64) and land cards:
@@ -53,7 +53,7 @@ uv run python -m versta.probe --bundle output/export/en-es-bundle.tar.gz \
 cp output/probe/scorecards/en-es.json scorecards/en-es.json   # re-pin commit, see below
 
 # 3. Gated publish — refuses unless every bundle is proven
-uv run python -m versta.batch --input_file models.json --output_dir ./output/export
+uv run python -m versta.batch --version v2.0.0 --input_file models.json --output_dir ./output/export
 ```
 
 `--skip_publish_gate` exists for development/dry-run exports only. Never use

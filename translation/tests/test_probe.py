@@ -33,6 +33,7 @@ def _bundle(tmp_path: Path, directions: list, bidirectional: bool = True) -> Pat
         for direction in directions
     ]
     result = bundle_main(
+        version="v2.0.0",
         input_dirs=input_dirs,
         output_dir=tmp_path / "bundles",
         bidirectional=bidirectional,
@@ -374,6 +375,7 @@ def test_adversarial_pack_claims_swapped_direction(tmp_path):
     # defect is purely directional, visible only to the probe's chrF check.
     installed = install_bundle(bundle, tmp_path / "adv-installed")
     assert installed.slug == "en-es"
+    assert installed.bundle_version == "v0.0.0"
     assert [
         f"{d.source_language}-{d.target_language}" for d in installed.directions
     ] == ["es-en"]
@@ -488,7 +490,7 @@ def _scorecard_bundle_and_environment():
         archive=Path("es-en-bundle.tar.gz"),
         sha256="0" * 64,
         slug="es-en",
-        bundle_version="v2.1.0",
+        bundle_version="v2.0.0",
         leanmt_binary_version=1,
         bidirectional=False,
         directions=[],

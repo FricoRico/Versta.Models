@@ -32,10 +32,10 @@ uv sync
 ```
 2. Run the bundling using the CLI:
 ```bash
-uv run python -m versta.bundle --input_dir [$INPUT_DIR] --output_dir $OUTPUT_DIR
+uv run python -m versta.bundle --version v2.0.0 --input_dir [$INPUT_DIR] --output_dir $OUTPUT_DIR
 ```
 
-Replace `[$INPUT_DIR]` with each directory containing the downloaded models, separated by a space (eg. `en-es es-en`). After bundling, you will have a tarball in the same directory as the input directory. If no output directory is specified, the tarball will be saved in the `./output` directory.
+Replace `[$INPUT_DIR]` with each directory containing the downloaded models, separated by a space (eg. `en-es es-en`). The required `--version` (`vX.Y.Z`, e.g. the release tag) is stamped into the bundle metadata. After bundling, you will have a tarball in the same directory as the input directory. If no output directory is specified, the tarball will be saved in the `./output` directory.
 
 By default we expect to deliver languages in pairs, so usually two or more input directories are expected. If you only want to support a single direction translation model, you can pass the optional argument `--bidirectional False` to the CLI.
 
@@ -49,7 +49,7 @@ uv run python -m versta.download --source es --target en --architecture tiny --o
 ```
 2. Bundle the models:
 ```bash
-uv run python -m versta.bundle --input_dir ./output/en-es ./output/es-en --output_dir ./output
+uv run python -m versta.bundle --version v2.0.0 --input_dir ./output/en-es ./output/es-en --output_dir ./output
 ```
 
 After running these commands, you will have a tarball in the `./output/en-es-bundle` directory containing the models.
@@ -67,10 +67,10 @@ To download and bundle many language pairs at once, provide a JSON file describi
 ```
 
 ```bash
-uv run python -m versta.batch --input_file pairs.json --output_dir ./output
+uv run python -m versta.batch --version v2.0.0 --input_file pairs.json --output_dir ./output
 ```
 
-This generates one tarball per language pair and a `models.json` definition that can be deployed to the cloud object storage.
+This generates one tarball per language pair and a `models.json` definition that can be deployed to the cloud object storage. The deployment version (`vX.Y.Z`, usually the release tag) is required and stamped into every generated catalog entry and bundle.
 
 ## Quality evaluation
 

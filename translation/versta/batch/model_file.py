@@ -92,7 +92,7 @@ def save_model_file(
                     target_language=bundle["target_language"],
                     architecture=bundle["architecture"],
                     score=bundle["score"],
-                    version=bundle["version"],
+                    version=version,
                     size=Path(bundle["path"]).stat().st_size,
                     bundle=link_base + version + "/" + bundle["path"].name,
                     checksum=link_base + version + "/" + bundle["checksum"].name,
@@ -124,7 +124,7 @@ def update_models_json(existing_path: Path, generated_path: Path, version: str) 
     that have no exact match, the reversed language pair is also tried.
 
     The following catalog fields are updated:
-      * version - set to `version` (the deployment version from version.txt) for every entry.
+      * version - set to `version` (the deployment version passed by the caller) for every entry.
       * size, bundle, checksum - copied verbatim from the generated models.json (matched entries).
       * score - the generated COMET-22 score (0-1) is converted to the catalog's 0-100 scale
         (value * 100, rounded to one decimal) for matched entries.
@@ -137,7 +137,7 @@ def update_models_json(existing_path: Path, generated_path: Path, version: str) 
     Args:
         existing_path (Path): Path to the existing catalog models.json to update in place.
         generated_path (Path): Path to the freshly generated models.json carrying the computed fields.
-        version (str): The deployment version (from version.txt) written to every catalog entry.
+        version (str): The deployment version (passed by the caller) written to every catalog entry.
 
     Returns:
         Path: The path of the updated catalog (same as `existing_path`).

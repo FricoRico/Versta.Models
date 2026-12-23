@@ -1,6 +1,8 @@
 import json
 import os
 import struct
+import subprocess
+import sys
 import tarfile
 
 from hashlib import sha256
@@ -65,6 +67,7 @@ def test_bundle_main_produces_deterministic_archive(tmp_path: Path) -> None:
             os.utime(file, (1_700_000_000 + index * 1000, 1_700_000_000 + index * 1000))
 
         result = bundle.main(
+            version="v2.0.0",
             input_dirs=[input_en_es, input_es_en],
             output_dir=work / "output",
             bidirectional=True,
@@ -91,6 +94,7 @@ def test_bundle_archive_validates_against_loader_contract(tmp_path: Path) -> Non
     input_es_en = write_direction_dir(tmp_path / "input", "es-en")
 
     result = bundle.main(
+        version="v2.0.0",
         input_dirs=[input_en_es, input_es_en],
         output_dir=tmp_path / "output",
         bidirectional=True,
@@ -102,7 +106,7 @@ def test_bundle_archive_validates_against_loader_contract(tmp_path: Path) -> Non
     with tarfile.open(result["bundle"], "r:gz") as tar:
         bundle_metadata = json.load(tar.extractfile("metadata.json"))
 
-    assert bundle_metadata["version"] == "v2.1.0"
+    assert bundle_metadata["version"] == "v2.0.0"
     assert bundle_metadata["leanmt_binary_version"] == 1
     assert bundle_metadata["bidirectional"] is True
     assert bundle_metadata["languages"] == ["en", "es"]
@@ -117,6 +121,7 @@ def test_bundle_rejects_missing_reverse_pair(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="Missing translation pairs"):
         bundle.main(
+            version="v2.0.0",
             input_dirs=[input_en_es],
             output_dir=tmp_path / "output",
             bidirectional=True,
@@ -130,6 +135,7 @@ def test_bundle_emits_registry_normalized_language_codes(tmp_path: Path) -> None
     input_zh_en = write_direction_dir(tmp_path / "input", "zh-en")
 
     result = bundle.main(
+        version="v2.0.0",
         input_dirs=[input_en_zh, input_zh_en],
         output_dir=tmp_path / "output",
         bidirectional=True,
@@ -157,6 +163,7 @@ def test_bundle_rejects_bcp47_direction_codes(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match=r"'zh-Hans'.*registry-normalized.*'zh'"):
         bundle.main(
+            version="v2.0.0",
             input_dirs=[input_en_zh, input_zh_en],
             output_dir=tmp_path / "output",
             bidirectional=True,
@@ -169,6 +176,7 @@ def test_bundle_rejects_direction_with_missing_files(tmp_path: Path) -> None:
 
     with pytest.raises(ValidationError, match="model.bin"):
         bundle.main(
+            version="v2.0.0",
             input_dirs=[input_en_es, input_es_en],
             output_dir=tmp_path / "output",
             bidirectional=True,
@@ -184,6 +192,7 @@ def test_bundle_fails_closed_on_incompatible_model_header(tmp_path: Path) -> Non
 
     with pytest.raises(ValueError, match="binary model version mismatch"):
         bundle.main(
+            version="v2.0.0",
             input_dirs=[input_en_es, input_es_en],
             output_dir=tmp_path / "output",
             bidirectional=True,
@@ -194,6 +203,7 @@ def test_bundle_single_direction(tmp_path: Path) -> None:
     input_en_es = write_direction_dir(tmp_path / "input", "en-es")
 
     result = bundle.main(
+        version="v2.0.0",
         input_dirs=[input_en_es],
         output_dir=tmp_path / "output",
         bidirectional=False,
@@ -243,3 +253,96 @@ def test_create_checksum_matches_sha256(tmp_path: Path) -> None:
     checksum = create_checksum(payload)
     assert checksum == tmp_path / "artifact.sha256"
     assert checksum.read_text() == sha256(b"versta").hexdigest()
+
+
+@pytest.mark.parametrize(
+    "bad_version", ["2.0.0", "v2.0", "translation-v2.0.0", "v2.0.0\n"]
+)
+def test_bundle_rejects_malformed_version(tmp_path: Path, bad_version: str) -> None:
+    """A version that is not vX.Y.Z fails before any bundling; inputs survive."""
+    input_en_es = write_direction_dir(tmp_path / "input", "en-es")
+    before = {path.name: path.read_bytes() for path in input_en_es.iterdir()}
+
+    with pytest.raises(ValidationError, match="vX.Y.Z"):
+        bundle.main(
+            version=bad_version,
+            input_dirs=[input_en_es],
+            output_dir=tmp_path / "output",
+            bidirectional=False,
+        )
+
+    assert not (tmp_path / "output").exists()
+    assert {path.name: path.read_bytes() for path in input_en_es.iterdir()} == before
+
+
+def test_bundle_cli_requires_version(tmp_path: Path) -> None:
+    input_en_es = write_direction_dir(tmp_path / "input", "en-es")
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "versta.bundle",
+            "--input_dir",
+            str(input_en_es),
+            "--output_dir",
+            str(tmp_path / "output"),
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+    assert completed.returncode == 2
+    assert "--version" in completed.stderr
+
+
+def test_bundle_cli_stamps_injected_version(tmp_path: Path) -> None:
+    input_en_es = write_direction_dir(tmp_path / "input", "en-es")
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "versta.bundle",
+            "--version",
+            "v9.9.9",
+            "--input_dir",
+            str(input_en_es),
+            "--output_dir",
+            str(tmp_path / "output"),
+            "--bidirectional",
+            "false",
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    bundle = tmp_path / "output" / "en-es-bundle.tar.gz"
+    with tarfile.open(bundle, "r:gz") as tar:
+        metadata = json.load(tar.extractfile("metadata.json"))
+    assert metadata["version"] == "v9.9.9"
+
+
+def test_bundle_cli_rejects_malformed_version(tmp_path: Path) -> None:
+    input_en_es = write_direction_dir(tmp_path / "input", "en-es")
+
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "versta.bundle",
+            "--version",
+            "2.0.0",
+            "--input_dir",
+            str(input_en_es),
+            "--output_dir",
+            str(tmp_path / "output"),
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+    assert completed.returncode == 2
+    assert "vX.Y.Z" in completed.stderr
+    assert not (tmp_path / "output").exists()

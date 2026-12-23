@@ -115,7 +115,21 @@ def repack_published_bundle(
     )
     if not directions:
         raise SweepError(f"{published_gz.name}: no direction payload directories")
+    # Re-pack with the version the published manifest already carries so served
+    # bundles keep their generation.
+    try:
+        with open(extract_dir / "metadata.json", "r", encoding="utf-8") as handle:
+            version = json.load(handle)["version"]
+    except (OSError, KeyError, TypeError, json.JSONDecodeError) as error:
+        raise SweepError(
+            f"{published_gz.name}: cannot read published manifest version: {error}"
+        )
+    if not isinstance(version, str):
+        raise SweepError(
+            f"{published_gz.name}: published manifest version must be a string"
+        )
     result = bundle_main(
+        version=version,
         input_dirs=directions,
         output_dir=repack_dir,
         bidirectional=len(directions) > 1,

@@ -20,6 +20,7 @@ checks in sync with the app; schema changes are negotiated with Elin Sørensen
 """
 
 import json
+import re
 import tarfile
 
 from pathlib import Path
@@ -47,6 +48,24 @@ CATALOG_ARCHITECTURES: Set[str] = {"MarianMTModel", "BergamotTinyModel"}
 
 def _fail(path: str, message: str) -> NoReturn:
     raise ValidationError(f"{path}: {message}")
+
+
+def validate_version(version: str) -> None:
+    """
+    Validates a deployment/bundle version of the form ``vX.Y.Z`` (the release
+    tag injected by the caller).
+
+    Args:
+        version (str): The version string to validate.
+
+    Raises:
+        ValidationError: When the version is not of the form ``vX.Y.Z``.
+    """
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
+        _fail(
+            "version",
+            f"expected deployment version of the form vX.Y.Z, got {version!r}",
+        )
 
 
 def _require_object(value: Any, path: str) -> Dict[str, Any]:

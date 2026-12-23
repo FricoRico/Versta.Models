@@ -39,22 +39,24 @@ Bundles one or more downloaded directions into a single tarball plus a
 `.sha256` checksum:
 
 ```bash
-uv run python -m versta.bundle --input_dir ./output/en-es ./output/es-en --output_dir ./output
+uv run python -m versta.bundle --version v2.0.0 --input_dir ./output/en-es ./output/es-en --output_dir ./output
 ```
 
+- `--version` (required): deployment version of the form `vX.Y.Z`, stamped into the bundle metadata. There is no default; the release tag supplies it.
 - `--input_dir` (one or more): directories produced by `versta.download`.
 - `--bidirectional` (`str2bool`, default `True`): validates that the inputs form a proper two-direction pair. Set to `False` for a single-direction bundle.
 - `--keep_intermediates` / `--keep_input` (`store_true`, default off): keep the staging directory and the input downloads, respectively.
-- Output: `<languages>-bundle.tar.gz` and `<languages>-bundle.tar.sha256`, where `<languages>` is the joined unique language codes (e.g. `en-es`). Bundle metadata comes from `bundle/metadata.py` (`generate_metadata`) and is stamped with the module `version.txt`.
+- Output: `<languages>-bundle.tar.gz` and `<languages>-bundle.tar.sha256`, where `<languages>` is the joined unique language codes (e.g. `en-es`). Bundle metadata comes from `bundle/metadata.py` (`generate_metadata`) and is stamped with the required `--version`.
 
 ### `versta.batch`
 
 Batch download + bundle for many pairs at once from a JSON input file:
 
 ```bash
-uv run python -m versta.batch --input_file models.json --output_dir ./output/export
+uv run python -m versta.batch --version v2.0.0 --input_file models.json --output_dir ./output/export
 ```
 
+- `--version` (required): deployment version of the form `vX.Y.Z`, stamped into every generated catalog entry and bundle. There is no default; the release tag supplies it.
 - `--input_file`: JSON list of pairs, each pair a list of `{"source_language", "target_language", "architecture"}` entries.
 - `--link_prefix`: URL prefix written into the generated catalog (default `https://models.versta.app/translation/`); the deployment version is appended as a path segment, matching the served `<prefix><version>/<name>` layout.
 - `--scorecards_dir` / `--bands_file`: pack-acceptance scorecards + pinned golden bands (NEU-60); defaults `scorecards/` and `pack-acceptance/bands.json`.
@@ -148,7 +150,7 @@ uv run python -m versta.probe.pins --downloads_dir output               # verify
 ## Conventions specific to this module
 
 - Language codes are the registry's bare ISO-639 keys; bundle names, metadata fields and directory names all use the `<src>-<tgt>` form. The checked-in catalog (`models.json`) is the one place BCP-47-style display codes appear (`zh-Hans`); the catalog↔bundle join always goes through `normalize_language` in `versta/language_codes.py`, and the bundler refuses non-normalized direction codes (NEU-133 — see PIPELINE.md "Language codes at the bundle boundary").
-- `version.txt` lives at `versta/version.txt` and is read once at import time in each `__main__.py`. Bump it when the bundle format or metadata schema changes — the app uses it to distinguish bundle generations (registry currently at `v2.1.0`, which added `leanmt_binary_version`).
+- This module keeps no version file: the deployment version is injected by the caller (the release tag) through `--version` / the `main()` `version` argument, and validated as `vX.Y.Z` before any download or bundling. It is stamped into the bundle metadata and the generated catalog; the app uses it to distinguish bundle generations. The `versta.probe.sweep` re-pack reuses the version found in the published bundle's own manifest, so re-packed served bundles keep their generation; the adversarial control pack uses a fixed explicit version.
 - The per-direction `metadata.json` (written by `versta/download/download.py`) records: `directory`, `source_language`, `target_language`, `architecture`, `base_model`, `score` (COMET-22 from flores200-plus metrics — fail-fast when the upstream metric is absent or malformed; never a silent `0.0`, NEU-52), `version`, `files` (model/vocabulary/shortlist filenames) and `config` (encoder/decoder layers, ffn depth, heads, split mode = `sentence`). These fields are consumed by the app and by `versta.bundle`; extend additively, never rename or drop.
 - `versta/schema.py` is the runtime contract gate: it mirrors the app's Kotlin loader shapes (`LanguageModelMetadata`, `LanguageBundleMetadata`, `ExternalLanguageModelDefinition`) and is enforced fail-fast in download, bundle and batch. When the app contract changes, update `versta/schema.py` and its tests in the same change.
 - `versta/leanmt.py` is the format handshake with the leanmt loader (NEU-25): `LEANMT_BINARY_VERSION` mirrors `kBinaryFileVersion` in Versta.Leanmt (`src/Io.hh`). Bundles declare `leanmt_binary_version` in the bundle-level `metadata.json` so the app can pre-flight before JNI, and the pipeline fails closed — download, bundle and archive validation all reject embedded/declared versions other than 1. Never hard-code the number elsewhere; import the constant. Format bumps are negotiated with Elin Sørensen. The same module pins `LEANMT_CLI_SPEC` (`versta.engine-cli/1`, NEU-50) — the versioned contract of `leanmt-bench translate`, the batch file→file CLI the eval harness drives; see PIPELINE.md "leanmt translate CLI". The module also walks the binary's tensor table exactly like the loader's `load_items` (bounds-checked, fail-closed on foreign versions): models with split `encoder_Wemb`/`decoder_Wemb` embeddings (two-vocabulary pairs like ja/zh) must declare `files.target_vocabulary` — leanmt fails fast without it (NEU-26). See PIPELINE.md "Two-vocabulary models".
@@ -174,7 +176,7 @@ confirm the tarball, checksum and `metadata.json` content:
 ```bash
 uv run python -m versta.download --source en --target es --architecture tiny
 uv run python -m versta.download --source es --target en --architecture tiny
-uv run python -m versta.bundle --input_dir output/en-es output/es-en --keep_intermediates --keep_input
+uv run python -m versta.bundle --version v2.0.0 --input_dir output/en-es output/es-en --keep_intermediates --keep_input
 # reproducibility: rerun from a clean tree and compare the .sha256 outputs
 ```
 

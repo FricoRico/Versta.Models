@@ -11,9 +11,8 @@ from .publish_gate import (
     DEFAULT_SCORECARDS_DIR,
     gate_bundles,
 )
-
-with open(Path(__file__).parent.parent / "version.txt", "r") as _version_file:
-    BUNDLE_VERSION = _version_file.read().strip()
+from ..bundle.utils import parse_version
+from ..schema import validate_version
 
 
 def parse_args() -> Namespace:
@@ -23,6 +22,13 @@ def parse_args() -> Namespace:
         and generate an output definition, which can be used to deploy the models in the Versta application.
         This will allow the app to easily download the models from the cloud object storage.
         """,
+    )
+
+    parser.add_argument(
+        "--version",
+        type=parse_version,
+        required=True,
+        help="Deployment version stamped into the catalog and bundles, of the form vX.Y.Z.",
     )
 
     parser.add_argument(
@@ -94,6 +100,7 @@ def parse_args() -> Namespace:
 
 
 def main(
+    version: str,
     input_file: Path,
     output_dir: Path,
     link_prefix: str,
@@ -103,11 +110,13 @@ def main(
     bands_file: Path = DEFAULT_BANDS_FILE,
     skip_publish_gate: bool = False,
 ) -> None:
+    validate_version(version)
+
     # Step 1: Load the model file
     models = load_model_file(input_file)
 
     # Step 2: Download all models and bundle them together
-    bundles = export_models(models, output_dir, registry_url)
+    bundles = export_models(models, output_dir, registry_url, version)
 
     # Publish gate (NEU-60): every produced bundle must be backed by a
     # passing pack-acceptance scorecard for its exact bytes, inside the
@@ -133,15 +142,16 @@ def main(
         )
 
     # Step 3: Save the model file
-    save_model_file(bundles, link_prefix, output_dir, BUNDLE_VERSION)
+    save_model_file(bundles, link_prefix, output_dir, version)
 
     # Step 4: Sync the freshly computed fields back into the input catalog (backed up to .bak)
-    update_models_json(input_file, output_dir / "models.json", BUNDLE_VERSION)
+    update_models_json(input_file, output_dir / "models.json", version)
 
 
 if __name__ == "__main__":
     args = parse_args()
     main(
+        version=args.version,
         input_file=args.input_file,
         output_dir=args.output_dir,
         link_prefix=args.link_prefix,
