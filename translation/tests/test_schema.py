@@ -47,7 +47,7 @@ def _direction(**overrides) -> dict:
 
 def _bundle_metadata(**overrides) -> dict:
     data = {
-        "version": "v2.1.0",
+        "version": "v2.0.0",
         "leanmt_binary_version": 1,
         "languages": ["en", "es"],
         "bidirectional": True,

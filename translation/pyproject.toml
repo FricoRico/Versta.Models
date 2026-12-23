@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "versta-translation"
-dynamic = ["version"]
+version = "2.1.0"
 description = "Download and bundle Firefox (Bergamot) translation models for the Versta app"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -17,10 +17,6 @@ dev = [
     "pytest>=8.3,<9",
     "ruff>=0.12,<1",
 ]
-
-[tool.hatch.version]
-path = "versta/version.txt"
-pattern = "^v(?P<version>.+)$"
 
 [tool.hatch.build.targets.wheel]
 packages = ["versta"]

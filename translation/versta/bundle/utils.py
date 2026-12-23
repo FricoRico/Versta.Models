@@ -1,6 +1,29 @@
+from argparse import ArgumentTypeError
 from shutil import rmtree, copy2
 from pathlib import Path
 from typing import List
+
+from ..schema import ValidationError, validate_version
+
+
+def parse_version(value: str) -> str:
+    """
+    Parses and validates a deployment version of the form ``vX.Y.Z``.
+
+    Args:
+        value (str): The version string supplied on the command line.
+
+    Returns:
+        str: The validated version string.
+
+    Raises:
+        ArgumentTypeError: When the value is not of the form ``vX.Y.Z``.
+    """
+    try:
+        validate_version(value)
+    except ValidationError as error:
+        raise ArgumentTypeError(str(error)) from error
+    return value
 
 
 def copy_folder(src: Path, dest: Path) -> None:

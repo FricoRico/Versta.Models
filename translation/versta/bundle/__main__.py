@@ -10,6 +10,7 @@ from ..schema import (
     validate_bundle_archive,
     validate_bundle_metadata,
     validate_direction_metadata,
+    validate_version,
 )
 from .metadata import load_metadata_for_input_dirs, generate_metadata
 from .language import (
@@ -18,16 +19,12 @@ from .language import (
     extract_unique_languages,
 )
 from .bundle_tar import bundle_files, create_checksum
-from .utils import copy_folders, remove_folder
+from .utils import copy_folders, parse_version, remove_folder
 
 
 class Output(TypedDict):
     bundle: Path
     checksum: Path
-
-
-with open(Path(__file__).parent / ".." / "version.txt", "r") as version_file:
-    version = version_file.read().strip()
 
 
 def str2bool(v: Union[str, bool]) -> bool:
@@ -48,6 +45,13 @@ def parse_args() -> Namespace:
         The tarball is directly deployable to the Versta application for translation purposes.
         The provided models should first have been downloaded using the 'download' module.
         """,
+    )
+
+    parser.add_argument(
+        "--version",
+        type=parse_version,
+        required=True,
+        help="Deployment version stamped into the bundle metadata, of the form vX.Y.Z.",
     )
 
     parser.add_argument(
@@ -109,6 +113,7 @@ def parse_args() -> Namespace:
 
 
 def main(
+    version: str,
     input_dirs: List[Path],
     output_dir: Path,
     bidirectional: bool = True,
@@ -122,6 +127,7 @@ def main(
     The provided models should first have been downloaded using the 'download' module.
 
     Args:
+        version (str): Deployment version stamped into the bundle metadata, of the form vX.Y.Z.
         input_dirs (list[Path]): List of directories containing the models to bundle.
         output_dir (Path): Directory where the bundled file will be saved.
         bidirectional (bool): Whether the languages are a bidirectional pair, e.g. 'en-nl' and 'nl-en'.
@@ -131,6 +137,8 @@ def main(
     Returns:
         (Output): A dictionary containing the path to the bundled file and checksum file.
     """
+    validate_version(version)
+
     # Step 0: Fail-fast validation of every input direction against the app's
     # per-direction loader contract, including file existence on disk, plus the
     # fail-closed leanmt handshake on each model payload (NEU-25).
@@ -205,6 +213,7 @@ def main(
 if __name__ == "__main__":
     args = parse_args()
     main(
+        version=args.version,
         input_dirs=args.input_dir,
         output_dir=args.output_dir,
         bidirectional=args.bidirectional,

@@ -16,6 +16,7 @@ def export_models(
     models: List[List[ModelFile]],
     output_dir: Path,
     registry_url: str,
+    version: str,
 ) -> List[List[ExportedBundle]]:
     """
     Download the Firefox (Bergamot) translation models and bundle them together.
@@ -24,6 +25,7 @@ def export_models(
         models (List[List[ModelFile]]): A list of model pairs to be downloaded.
         output_dir (Path): The directory where the models will be downloaded and bundled.
         registry_url (str): URL of the Firefox translations model registry JSON.
+        version (str): Deployment version stamped into the bundle metadata and catalog.
 
     Returns:
         List[List[ExportedBundle]]: A list of dictionaries containing the bundle output details.
@@ -60,17 +62,16 @@ def export_models(
                     target_language=metadata["target_language"],
                     architecture=metadata["architecture"],
                     score=metadata["score"],
-                    version=metadata.get("version", ""),
                 )
             )
 
-        exported_bundles.append(_export_bundle(exported_pair, output_dir))
+        exported_bundles.append(_export_bundle(exported_pair, output_dir, version))
 
     return exported_bundles
 
 
 def _export_bundle(
-    model: List[ExportedModel], output_dir: Path
+    model: List[ExportedModel], output_dir: Path, version: str
 ) -> List[ExportedBundle]:
     """
     Bundle the downloaded models into a single tarball.
@@ -78,6 +79,7 @@ def _export_bundle(
     Args:
         model (List[ExportedModel]): A list of downloaded models to be bundled.
         output_dir (Path): The directory where the models will be bundled.
+        version (str): Deployment version stamped into the bundle metadata.
 
     Returns:
         List[ExportedBundle]: A list of dictionaries containing the bundle output details.
@@ -89,6 +91,7 @@ def _export_bundle(
         input_dirs.append(entry["path"])
 
     exported = bundle.main(
+        version=version,
         input_dirs=input_dirs,
         output_dir=output_dir,
         bidirectional=len(input_dirs) > 1,
@@ -105,7 +108,6 @@ def _export_bundle(
                 architecture=entry["architecture"],
                 bidirectional=len(input_dirs) > 1,
                 score=entry["score"],
-                version=entry["version"],
             )
         )
 

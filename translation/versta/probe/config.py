@@ -35,3 +35,8 @@ SCORECARD_VERSION = 1
 # probe set changes — chrF numbers from different corpus versions must never
 # be silently mixed.
 CORPUS_NAME = "traveler-v1"
+
+# Deployment version stamped into the adversarial control pack. The control is
+# never published, so it keeps a fixed explicit version rather than taking a
+# caller-provided one.
+ADVERSARIAL_BUNDLE_VERSION = "v0.0.0"

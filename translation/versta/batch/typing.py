@@ -30,7 +30,6 @@ class ExportedModel(TypedDict):
     target_language: str
     architecture: str
     score: float
-    version: str
 
 
 class ExportedBundle(TypedDict):
@@ -41,4 +40,3 @@ class ExportedBundle(TypedDict):
     architecture: str
     bidirectional: bool
     score: float
-    version: str
