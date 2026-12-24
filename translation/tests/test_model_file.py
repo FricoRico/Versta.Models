@@ -44,7 +44,6 @@ def _exported_bundle(source: str, target: str, bundle_path: Path, checksum_path:
         "architecture": "tiny",
         "bidirectional": True,
         "score": 0.874,
-        "version": "v1.12.14",
     }
 
 

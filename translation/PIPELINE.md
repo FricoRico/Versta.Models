@@ -63,7 +63,9 @@ before the command exits — invalid output fails the run.
 ### `versta.bundle`
 
 Combines directions (usually a mirrored pair) into `<langs>-bundle.tar.gz`
-plus `<langs>-bundle.tar.sha256`. Steps: validate each input direction
+plus `<langs>-bundle.tar.sha256`. The required `--version` (`vX.Y.Z`, the
+release tag) is validated first and stamped into the bundle-level manifest.
+Steps: validate each input direction
 (metadata + files on disk + leanmt handshake on the model payload) → validate
 pair symmetry (when `--bidirectional`)
 → copy to intermediates → write bundle-level `metadata.json` (validated;
@@ -77,7 +79,9 @@ Reads a checked-in-style catalog (`models.json`: list of language groups),
 downloads + bundles each group, writes a generated `models.json` (validated),
 then syncs computed fields (`size`, `bundle`, `checksum`, `score` ×100,
 `version`) back into the input catalog in place (with a `.bak` backup) and
-validates the updated catalog.
+validates the updated catalog. The required `--version` (`vX.Y.Z`, the release
+tag) is injected by the caller, validated first, and stamped into every
+generated catalog entry and bundle.
 
 **Publish gate (NEU-60):** before any catalog write, every produced bundle
 must be backed by a pass-rated pack-acceptance scorecard
@@ -208,7 +212,7 @@ error only surfaces after JNI. So bundles additionally **declare** the version
 in the bundle-level `metadata.json`:
 
 ```json
-{ "version": "v2.1.0", "leanmt_binary_version": 1, ... }
+{ "version": "vX.Y.Z", "leanmt_binary_version": 1, ... }
 ```
 
 The app pre-flights this field before calling into native code and shows a
@@ -326,11 +330,11 @@ uv sync                                          # installs pinned toolchain (uv
 # One pair, end to end:
 uv run python -m versta.download --source en --target es --architecture tiny --output_dir ./output
 uv run python -m versta.download --source es --target en --architecture tiny --output_dir ./output
-uv run python -m versta.bundle --input_dir ./output/en-es ./output/es-en --output_dir ./output
+uv run python -m versta.bundle --version v2.0.0 --input_dir ./output/en-es ./output/es-en --output_dir ./output
 
 # Many pairs from a catalog (publishes only with passing scorecards; use
 # --skip_publish_gate for a development/dry-run export):
-uv run python -m versta.batch --input_file models.json --output_dir ./output/export
+uv run python -m versta.batch --version v2.0.0 --input_file models.json --output_dir ./output/export
 
 # Is this bundle publishable yet? (exit 0 publishable / 2 refused):
 uv run python -m versta.batch.publish_gate --bundle output/en-es-bundle.tar.gz

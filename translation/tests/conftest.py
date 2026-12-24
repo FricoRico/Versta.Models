@@ -442,7 +442,7 @@ def write_eval_bundle(base: Path, direction: str = "en-es") -> Path:
     )
 
     bundle_metadata = {
-        "version": "v2.1.0",
+        "version": "v2.0.0",
         "leanmt_binary_version": LEANMT_BINARY_VERSION,
         "languages": sorted({source, target}),
         "bidirectional": False,

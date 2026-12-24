@@ -70,7 +70,7 @@ def _card(
             "file": f"{slug}-bundle.tar.gz",
             "sha256": "ab" * 32,
             "leanmt_binary_version": 1,
-            "bundle_version": "v2.1.0",
+            "bundle_version": "v2.0.0",
         },
         "environment": {
             "host_arch": "x86_64",

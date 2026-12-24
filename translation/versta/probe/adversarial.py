@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import List
 
 from ..bundle.__main__ import main as bundle_main
+from .config import ADVERSARIAL_BUNDLE_VERSION
 
 
 def build_mislabeled_bundle(
@@ -85,6 +86,7 @@ def build_mislabeled_bundle(
 
     output_dir.mkdir(parents=True, exist_ok=True)
     result = bundle_main(
+        version=ADVERSARIAL_BUNDLE_VERSION,
         input_dirs=[staging],
         output_dir=output_dir,
         bidirectional=False,

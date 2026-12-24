@@ -20,6 +20,7 @@ from versta.probe.calibrate import apply_calibration, calibrate_floor
 from versta.probe.sweep import (
     SWEEP_SUMMARY_SCHEMA,
     BundleSweepResult,
+    SweepError,
     SweepReport,
     build_summary,
     repack_published_bundle,
@@ -41,6 +42,7 @@ def _published_bundle(tmp_path: Path, directions: list, leanmt_field: bool) -> P
     from versta.bundle.__main__ import main as bundle_main
 
     result = bundle_main(
+        version="v1.9.9",
         input_dirs=input_dirs,
         output_dir=tmp_path / "published",
         bidirectional=len(directions) > 1,
@@ -74,7 +76,26 @@ def test_repack_restores_current_manifest(tmp_path):
     with tarfile.open(repacked, "r:gz") as tar:
         manifest = json.loads(tar.extractfile("metadata.json").read().decode())
     assert manifest["leanmt_binary_version"] == 1  # NEU-25 handshake restored
+    assert manifest["version"] == "v1.9.9"  # re-pack keeps the published version
     assert repacked.name == bundle.name
+
+
+def test_repack_rejects_published_manifest_without_version(tmp_path):
+    bundle = _published_bundle(tmp_path, ["en-es", "es-en"], leanmt_field=True)
+    with tarfile.open(bundle, "r:gz") as tar:
+        members = {m.name: tar.extractfile(m).read() for m in tar if m.isfile()}
+    manifest = json.loads(members["metadata.json"].decode("utf-8"))
+    del manifest["version"]
+    members["metadata.json"] = json.dumps(manifest, indent=4).encode("utf-8")
+    with tarfile.open(bundle, "w:gz") as tar:
+        for name, payload in sorted(members.items()):
+            info = tarfile.TarInfo(name)
+            info.size = len(payload)
+            tar.addfile(info, io.BytesIO(payload))
+    create_checksum(bundle)
+
+    with pytest.raises(SweepError, match="manifest version"):
+        repack_published_bundle(bundle, tmp_path / "work", tmp_path / "repacked")
 
 
 def test_sweep_collects_failures_instead_of_crashing(tmp_path):

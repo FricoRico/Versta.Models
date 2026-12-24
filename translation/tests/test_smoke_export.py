@@ -1,4 +1,7 @@
 import json
+import subprocess
+import sys
+import tarfile
 from hashlib import sha256
 from pathlib import Path
 
@@ -8,6 +11,7 @@ from versta.batch import __main__ as batch
 from versta.batch.publish_gate import PublishGateError
 from versta.probe.bands import derive_bands, write_bands
 from versta.schema import (
+    ValidationError,
     validate_bundle_archive,
     validate_catalog,
     validate_generated_catalog,
@@ -58,6 +62,7 @@ def _scorecards_and_bands_for(bundle: Path, tmp_path: Path):
 
 def _export_kwargs(tmp_path: Path) -> dict:
     return {
+        "version": "v9.9.9",
         "input_file": tmp_path / "models.json",
         "output_dir": tmp_path / "export",
         "link_prefix": "https://models.versta.app/translation/",
@@ -102,16 +107,32 @@ def test_batch_export_end_to_end_offline(mock_registry: dict, tmp_path: Path) ->
     validate_bundle_archive(bundle)
 
     # The generated catalog and the synced input catalog are contract-valid.
+    with tarfile.open(bundle, "r:gz") as tar:
+        bundle_metadata = json.load(tar.extractfile("metadata.json"))
+    assert bundle_metadata["version"] == "v9.9.9"
+
     generated = json.loads((tmp_path / "export" / "models.json").read_text())
     validate_generated_catalog(generated)
+    assert generated["version"] == "v9.9.9"
+    for group in generated["models"]:
+        for generated_entry in group:
+            assert generated_entry["version"] == "v9.9.9"
+            assert (
+                generated_entry["bundle"]
+                == "https://models.versta.app/translation/v9.9.9/en-es-bundle.tar.gz"
+            )
+            assert (
+                generated_entry["checksum"]
+                == "https://models.versta.app/translation/v9.9.9/en-es-bundle.tar.sha256"
+            )
 
     synced = json.loads(input_file.read_text())
     validate_catalog(synced)
     entry = synced[0][0]
-    assert entry["version"] == "v2.1.0"
+    assert all(item["version"] == "v9.9.9" for group in synced for item in group)
     assert entry["score"] == 87.4
     assert entry["size"] == bundle.stat().st_size
-    assert entry["bundle"].endswith("en-es-bundle.tar.gz")
+    assert entry["bundle"].endswith("v9.9.9/en-es-bundle.tar.gz")
 
     # The batch input was backed up before syncing.
     assert (tmp_path / "models.json.bak").is_file()
@@ -201,6 +222,7 @@ def test_batch_export_is_reproducible(mock_registry: dict, tmp_path: Path) -> No
         )
 
         batch.main(
+            version="v9.9.9",
             input_file=input_file,
             output_dir=run_dir / "export",
             link_prefix="https://models.versta.app/translation/",
@@ -211,3 +233,63 @@ def test_batch_export_is_reproducible(mock_registry: dict, tmp_path: Path) -> No
         checksums.append((run_dir / "export" / "en-es-bundle.tar.sha256").read_text())
 
     assert checksums[0] == checksums[1]
+
+
+@pytest.mark.parametrize(
+    "bad_version", ["2.0.0", "v2.0", "translation-v2.0.0", "v2.0.0\n"]
+)
+def test_batch_rejects_malformed_version_before_reading_input(
+    tmp_path: Path, bad_version: str
+) -> None:
+    """Version validation runs before any input read or download."""
+    with pytest.raises(ValidationError, match="vX.Y.Z"):
+        batch.main(
+            version=bad_version,
+            input_file=tmp_path / "does-not-exist.json",
+            output_dir=tmp_path / "export",
+            link_prefix="https://models.versta.app/translation/",
+            registry_url=REGISTRY_URL,
+        )
+
+    assert not (tmp_path / "export").exists()
+
+
+def test_batch_cli_requires_version(tmp_path: Path) -> None:
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "versta.batch",
+            "--input_file",
+            str(tmp_path / "models.json"),
+            "--output_dir",
+            str(tmp_path / "export"),
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+    assert completed.returncode == 2
+    assert "--version" in completed.stderr
+
+
+def test_batch_cli_rejects_malformed_version(tmp_path: Path) -> None:
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "versta.batch",
+            "--version",
+            "2.0.0",
+            "--input_file",
+            str(tmp_path / "models.json"),
+            "--output_dir",
+            str(tmp_path / "export"),
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+    assert completed.returncode == 2
+    assert "vX.Y.Z" in completed.stderr
+    assert not (tmp_path / "export").exists()
