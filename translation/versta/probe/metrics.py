@@ -232,9 +232,11 @@ _WORD_TO_NUMBER: Dict[str, int] = {
 # one..twelve / digits 1-12 and only in the explicit clock contexts
 # "N o'clock" / "N in the (morning|afternoon|evening)" — bare cardinals stay
 # in the plain-run path, so counts ("two reservations") never enter clock
-# matching. The 12-hour normalization deliberately treats meridiem as locale
-# style ("las 8 de la tarde" ≡ "8 pm" ≡ "20時" ≡ "오후 8시"): v1 guards
-# value corruption (dropped/doubled/changed numbers), not am/pm choice.
+# matching. This first path's 12-hour normalization deliberately treats
+# meridiem as locale style ("las 8 de la tarde" ≡ "8 pm" ≡ "20時" ≡ "오후
+# 8시"): v1 guards value corruption (dropped/doubled/changed numbers), not
+# am/pm choice. The reservation fallback below instead compares canonical
+# 24-hour values.
 _CLOCK_COLON = re.compile(r"(\d{1,2})\s*[:：]\s*(\d{2})\s*(?:am|pm|a\.m\.|p\.m\.)?\b")
 _CLOCK_JA = re.compile(r"(\d{1,2})\s*時(?!\s*間)(?:\s*(\d{1,2})\s*分)?")
 _CLOCK_KO = re.compile(r"(\d{1,2})\s*시(?!\s*간)(?:\s*(\d{1,2})\s*분)?")
@@ -244,6 +246,56 @@ _CLOCK_EN_WORD = re.compile(
     r"|eleven|twelve)\s+(o['’]clock|in\sthe\s(?:morning|afternoon|evening))\b",
     re.IGNORECASE,
 )
+
+# WRK-18 weekly sweep 50743907229: nine time-04 pairs fail only because the
+# same whole hour is written 12h with explicit PM on one side and a localized
+# 24h form on the other, which the clock extractors above do not recognize.
+# This is a conservative positive grammar, not an exclusion list: the whole
+# sentence must match one supported surface, so extra clocks, ranges,
+# quantities or any other digit content get no new pass.
+_RESERVATION_12H = re.compile(
+    r"I have a reservation at (1[0-2]|[1-9])(?: ?pm| p\.m\.) for (\d+) people\.?"
+)
+_RESERVATION_24H = (
+    re.compile(r"Tinc una reserva a les (\d{1,2})h per a (\d+) persones\.?"),
+    re.compile(r"Ich habe eine Reservierung um (\d{1,2}) Uhr für (\d+) Personen\.?"),
+    re.compile(r"Minulla on varaus klo (\d{1,2}) (\d+) hengelle\.?"),
+    re.compile(r"J'ai une réservation à (\d{1,2}) ?h pour (\d+) personnes\.?"),
+    re.compile(r"Imam rezervaciju u (\d{1,2}) sati za (\d+) osobe\.?"),
+    re.compile(r"Ho una prenotazione alle (\d{1,2}) per (\d+) persone\.?"),
+    re.compile(r"Tenho uma reserva às (\d{1,2})h para (\d+) pessoas\.?"),
+    re.compile(r"Imam rezervacijo ob (\d{1,2})\. uri za (\d+) osebi\.?"),
+)
+
+
+def _same_reservation(twelve_hour: str, twenty_four_hour: str) -> bool:
+    """
+    Checks an explicit-PM whole-hour reservation against a localized 24h one.
+
+    Args:
+        twelve_hour (str): candidate sentence with an explicit-PM 12h clock
+            and a literal party size.
+        twenty_four_hour (str): candidate sentence with a supported 24h clock
+            and a literal party size.
+
+    Returns:
+        bool: True when both are supported reservation sentences with equal
+        canonical clock hours and equal literal party sizes.
+    """
+    twelve = _RESERVATION_12H.fullmatch(twelve_hour)
+    if twelve is None:
+        return False
+    for pattern in _RESERVATION_24H:
+        twenty_four = pattern.fullmatch(twenty_four_hour)
+        if twenty_four is None:
+            continue
+        hour = int(twelve.group(1))
+        # 12 pm is noon; every other explicit-PM hour is the evening value.
+        canonical_hour = 12 if hour == 12 else hour + 12
+        same_hour = canonical_hour == int(twenty_four.group(1))
+        same_party = twelve.group(2) == twenty_four.group(2)
+        return same_hour and same_party
+    return False
 
 
 def _normalize_number_surface(text: str) -> str:
@@ -306,15 +358,26 @@ def digit_runs(text: str) -> List[str]:
 def digit_preservation(source: str, output: str) -> bool:
     """
     Value-level digit preservation (the NEU-30 harm class): every number the
-    source carries must survive the translation with its value intact. Clock
-    values compare as 12h-normalized H:MM pairs ("10:00" -> "10時" passes,
-    "6:30" -> "6 pm" fails); a source clock whose value no output clock
-    carries falls back to the plain-run comparison, so a target-side clock
-    surface with no matching extractor ("9 in the morning" -> "las 9 de la
-    mañana") passes while a value change ("9" -> "10") still fails. All other
-    digit runs compare as multisets after digit-script and number-word
-    normalization ("3枚" -> "three" passes, "قیمت ۴۵۰۰ ریال" -> "4500"
-    passes, "3" -> "4" fails).
+    source carries must survive the translation with its value intact. The
+    first path compares clock values as 12h-normalized H:MM pairs ("10:00"
+    -> "10時" passes, "6:30" -> "6 pm" fails); a source clock whose value no
+    output clock carries falls back to the plain-run comparison, so a
+    target-side clock surface with no matching extractor ("9 in the morning"
+    -> "las 9 de la mañana") passes while a value change ("9" -> "10") still
+    fails. All other digit runs compare as multisets after digit-script and
+    number-word normalization ("3枚" -> "three" passes, "قیمت ۴۵۰۰ ریال" ->
+    "4500" passes, "3" -> "4" fails).
+
+    A failed check gets one conservative second chance (WRK-18): when each
+    side is, in its entirety, a supported reservation sentence — an
+    explicit-PM whole-hour 12h clock on one side and a localized 24h clock
+    (Catalan, German, Finnish, French, Croatian, Italian, Portuguese or
+    Slovenian) on the other, each with its literal party size — the clock
+    hours compare as canonical 24-hour values (12 stays 12, every other PM
+    hour adds 12, no modulo-12) and the party sizes as literal digit strings.
+    The fallback applies no number-word normalization and admits no extra
+    content, so changed hours, AM/PM mismatches, missing or changed counts,
+    minute forms, ranges and additional clocks still fail.
 
     Args:
         source (str): probe source sentence.
@@ -324,7 +387,8 @@ def digit_preservation(source: str, output: str) -> bool:
         bool: True when every source number value appears in the output.
     """
     source = _normalize_digit_surface(source)
-    normalized_output = _normalize_number_surface(_normalize_digit_surface(output))
+    output = _normalize_digit_surface(output)
+    normalized_output = _normalize_number_surface(output)
     source_clocks = _clock_values(source)
     output_clocks = _clock_values(normalized_output)
 
@@ -361,7 +425,9 @@ def digit_preservation(source: str, output: str) -> bool:
     output_runs = Counter(digit_runs(output_rest))
     for run in digit_runs(source_rest):
         if output_runs.get(run, 0) <= 0:
-            return False
+            return _same_reservation(source, output) or _same_reservation(
+                output, source
+            )
         output_runs[run] -= 1
     return True
 
