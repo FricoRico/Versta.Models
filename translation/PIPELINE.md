@@ -32,7 +32,7 @@ Mozilla GCS bucket                      Versta.Models                    models.
                                   │    app schema            │          │               │
                                   └──────────┬───────────────┘          │               │
                                              ▼                          ▼               │
-                                  ┌──────────────────────────┐      deploy (manual)
+                                  ┌──────────────────────────┐      deploy (workflow)
                                   │ versta.batch             │      │ tarball + .sha256 │
                                   │  • loop pairs            │      │ catalog models.json│
                                   │  • publish gate (NEU-60):│      └───────────────┘
@@ -91,7 +91,10 @@ sanity floor, at 100% digit preservation, and inside the pinned golden band
 (`pack-acceptance/bands.json`, schema `versta.pack-bands/1`) vs. the
 previously published bundle. Any failure refuses the run (non-zero exit, no
 `models.json` written, input catalog untouched). `--skip_publish_gate` is
-for development/dry-run exports only. Standalone check: `uv run python -m
+for development/dry-run exports only, with one approved exception: the
+`deploy` workflow exports with it and then probes every freshly exported
+tarball in the same run, refusing to upload a bundle without a passing v1
+acceptance card. Standalone check: `uv run python -m
 versta.batch.publish_gate --bundle <tar>`. Thresholds, the re-pin procedure
 and the failure taxonomy live in `PACK-ACCEPTANCE-RUNBOOK.md`. The scorecard
 and bands shapes are manifest-adjacent: landed jointly with the pipeline
@@ -349,9 +352,62 @@ uv run mypy
 uv run pytest -v                                 # includes the offline smoke export
 ```
 
-Artifacts land in the gitignored `output/` tree. Deploying to
-`models.versta.app` is a manual step outside the tools (see the checked-in
-`models.json` for the published catalog the app consumes).
+Artifacts land in the gitignored `output/` tree.
+
+## Deploying to models.versta.app
+
+`.github/workflows/deploy.yml` builds, probes and publishes the translation
+bundles plus a refreshed catalog to the Scaleway bucket behind
+`https://models.versta.app`. It starts on any pushed tag (the tag name is the
+version) or a manual run; branch pushes and pull requests never start it. A
+tag or manual `version` that is not exactly `vX.Y.Z` fails the version check
+before the export instead of being silently skipped. It covers
+translation only.
+
+On `ubuntu-24.04-arm` it builds the pinned `leanmt-probe`, exports with
+`versta.batch --skip_publish_gate` (the approved CI exception above), probes
+every exported tarball in the same run with `versta.probe --expect pass`,
+then verifies the refreshed catalog before any upload. Tarballs and `.sha256`
+files go to `translation/<version>/`; the refreshed app-facing
+`translation/models.json` is uploaded last, after every bundle upload
+succeeded. Nothing is committed back. Digit-preservation and golden-band
+results appear in the run summary and never block.
+
+The work is split so the Scaleway keys never share a runner with third-party
+build code: the keyless `build` job in the reusable
+`.github/workflows/deploy-translation.yml` runs `setup-uv`, PyPI and the
+Versta.Leanmt build, then hands the exact probed bytes (tarballs, `.sha256`
+files and catalog) to a separate `publish` job. `publish` runs no checkout,
+`uv` or Python and executes nothing from the artifact; it only re-checks the
+catalog and checksums with `jq`/`sha256sum`, refuses an existing prefix, and
+uploads. Consequently `publish` can be re-run on its own for one day if
+nothing was uploaded.
+
+Prerequisites (repository settings, not code):
+
+- Secrets `SCW_ACCESS_KEY` and `SCW_SECRET_KEY`: an API key with object list,
+  read and write on this bucket only.
+- Variables `SCW_BUCKET=translation-models` and `SCW_REGION=nl-ams`.
+- The bucket is the site root and must serve the objects publicly; the
+  workflow sets no ACL, so confirm public read before the first run.
+- Manual runs must be dispatched from `main`.
+
+The workflow refuses an existing `translation/<version>/` prefix unless it is
+a manual run with `overwrite`; a tag run never overwrites. That prefix check
+runs in `publish`, late, so a publish-only re-run cannot skip it. Deploy runs
+share one concurrency group with `cancel-in-progress: false`, so they never run
+in parallel. Missing `SCW_ACCESS_KEY`, `SCW_SECRET_KEY`, `SCW_BUCKET` or
+`SCW_REGION`, a listing error, a failed v1 probe or a failed upload fails
+closed, and the live `translation/models.json` stays unchanged.
+
+Accepted limitations (owner decisions, not fixed here):
+
+- A manual `overwrite` run that fails halfway leaves a mix of old and new
+  bundles under the prefix while `models.json` stays the old one; re-run to
+  converge. A tag run that fails mid-upload likewise needs a manual
+  `overwrite` run.
+- After the first `v2.0.0` overwrite, `pack-acceptance` goes red until pins,
+  scorecards and bands are re-pinned in a follow-up commit.
 
 ## CI
 
@@ -360,8 +416,8 @@ Artifacts land in the gitignored `output/` tree. Deploying to
 the pytest suite — including `tests/test_smoke_export.py`, a full batch export
 driven against a mocked Mozilla registry (hermetic, no network) with the
 publish gate's refuse/pass paths, plus `versta.probe.bands --check` locking
-the pinned golden bands to the committed scorecards. A real-model
-export is validated manually per release (see README's verification section).
+the pinned golden bands to the committed scorecards. A real-model export runs
+in the deploy workflow per release (see README's verification section).
 
 `.github/workflows/pack-acceptance.yml` sweeps every published bundle on
 arm64 per commit (probe + adversarial negative control + publish-gate
@@ -369,3 +425,5 @@ demonstration: the deliberately mislabeled control pack must be refused, a
 proven bundle must pass). `.github/workflows/pack-sweep-weekly.yml` runs the
 same sweep on Mondays and files one deduped GitHub issue per regressed
 bundle (label `pack-acceptance`); see `PACK-ACCEPTANCE-RUNBOOK.md`.
+`.github/workflows/deploy.yml` deploys on a pushed tag or a manual run
+(above).

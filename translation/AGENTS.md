@@ -60,9 +60,10 @@ uv run python -m versta.batch --version v2.0.0 --input_file models.json --output
 - `--input_file`: JSON list of pairs, each pair a list of `{"source_language", "target_language", "architecture"}` entries.
 - `--link_prefix`: URL prefix written into the generated catalog (default `https://models.versta.app/translation/`); the deployment version is appended as a path segment, matching the served `<prefix><version>/<name>` layout.
 - `--scorecards_dir` / `--bands_file`: pack-acceptance scorecards + pinned golden bands (NEU-60); defaults `scorecards/` and `pack-acceptance/bands.json`.
-- `--skip_publish_gate`: development/dry-run exports only — never for artifacts meant for models.versta.app.
+- `--skip_publish_gate`: development/dry-run exports only — never for artifacts meant for models.versta.app, except the approved CI deploy exception: `.github/workflows/deploy.yml` exports with this flag and then probes every freshly exported tarball in the same run, refusing to upload any bundle without a passing v1 acceptance scorecard.
 - **Publish gate (NEU-60)**: before any catalog write, every produced bundle must have a passing scorecard for its exact bytes inside the pinned golden bands (loads, direction/chrF sanity, digit preservation 100%, chrF ≥ golden − `chrf_max_drop`); any failure refuses the run without touching catalogs. Implementation: `versta/batch/publish_gate.py`; ops: `PACK-ACCEPTANCE-RUNBOOK.md`. The gate's data shapes are manifest-adjacent and owned jointly with the pipeline pair (NEU-38).
-- Output: one tarball per pair plus a deployable `models.json` catalog; the input file is updated in place (with `.bak` backup) so the checked-in `models.json` stays in sync with what was actually exported.
+- **Catalog refresh**: every catalog entry must have a matching fresh export (normalized lookup, with the reverse lookup for bidirectional entries); otherwise the run fails before writing the catalog or its `.bak`, so a same-version overwrite can never leave an entry carrying its old URL, size and score.
+- Output: one tarball per pair plus a deployable `models.json` catalog; the input file is updated in place (with `.bak` backup) so the checked-in `models.json` stays in sync with what was actually exported. Deployment to models.versta.app is the `deploy` workflow (see `PIPELINE.md`).
 
 ### `versta.eval.corpora`
 
