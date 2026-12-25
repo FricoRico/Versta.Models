@@ -386,10 +386,13 @@ nothing was uploaded.
 Prerequisites (repository settings, not code):
 
 - Secrets `SCW_ACCESS_KEY` and `SCW_SECRET_KEY`: an API key with object list,
-  read and write on this bucket only.
+  read and write on this bucket only; write must include `s3:PutObjectAcl`
+  (Scaleway's `ObjectStorageObjectsWrite` already grants it, so no extra
+  permission is normally needed). If the bucket has a bucket policy, it must
+  allow that action and anonymous reads.
 - Variables `SCW_BUCKET=translation-models` and `SCW_REGION=nl-ams`.
-- The bucket is the site root and must serve the objects publicly; the
-  workflow sets no ACL, so confirm public read before the first run.
+- The bucket is the site root. The workflow uploads every bundle, checksum and
+  the catalog as `public-read`; no manual visibility step is needed.
 - Manual runs must be dispatched from `main`.
 
 The workflow refuses an existing `translation/<version>/` prefix unless it is
