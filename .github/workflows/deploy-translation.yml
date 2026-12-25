@@ -387,9 +387,11 @@ jobs:
             sidecar="${bundle%.gz}.sha256"
             aws s3 cp "$bundle" \
               "s3://$SCW_BUCKET/translation/$VERSION/$(basename "$bundle")" \
+              --acl public-read \
               --endpoint-url "https://s3.$SCW_REGION.scw.cloud"
             aws s3 cp "$sidecar" \
               "s3://$SCW_BUCKET/translation/$VERSION/$(basename "$sidecar")" \
+              --acl public-read \
               --endpoint-url "https://s3.$SCW_REGION.scw.cloud"
           done
 
@@ -409,4 +411,5 @@ jobs:
 
           aws s3 cp models.json \
             "s3://$SCW_BUCKET/translation/models.json" \
+            --acl public-read \
             --endpoint-url "https://s3.$SCW_REGION.scw.cloud"
