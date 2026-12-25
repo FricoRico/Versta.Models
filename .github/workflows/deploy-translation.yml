@@ -1,0 +1,412 @@
+name: deploy-translation
+
+# Reusable translation deployment: a keyless arm64 build/probe job hands the
+# freshly probed bundles to a separate publish job that never checks out or
+# builds anything and only talks to the Scaleway bucket. Called by deploy.yml.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Deployment version to publish, of the form vX.Y.Z."
+        required: true
+        type: string
+      overwrite:
+        description: "Allow replacing an existing translation/<version>/ prefix."
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      SCW_ACCESS_KEY:
+        required: true
+      SCW_SECRET_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Builds and probes on the same arm64 runner pack-acceptance uses. This job
+  # never references SCW_* so third-party build code cannot read the keys.
+  build:
+    name: build and probe (arm64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Read pins
+        id: pins
+        run: |
+          echo "leanmt_commit=$(python3 -c "import json; print(json.load(open('translation/pack-acceptance/pins.json'))['leanmt']['commit'])")" >> "$GITHUB_OUTPUT"
+
+      - name: Check out pinned Versta.Leanmt
+        uses: actions/checkout@v4
+        with:
+          repository: FricoRico/Versta.Leanmt
+          ref: ${{ steps.pins.outputs.leanmt_commit }}
+          path: .leanmt
+          submodules: recursive
+
+      - name: Build leanmt-probe (aarch64 NEON)
+        env:
+          CC: clang
+          CXX: clang++
+        working-directory: .leanmt
+        run: |
+          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DUSE_NEON=ON -DLEANMT_BUILD_PROBE=ON
+          cmake --build build --parallel --target leanmt-probe 2>&1 | tee build.log
+          test -x build/probe/leanmt-probe
+
+      - name: Export the translation bundles
+        id: export
+        working-directory: translation
+        run: |
+          uv sync
+          uv run python -m versta.batch \
+            --version "$VERSION" \
+            --skip_publish_gate \
+            --input_file models.json \
+            --output_dir output/export
+
+      - name: Probe the exact exported tarballs
+        working-directory: translation
+        env:
+          PACK_ACCEPTANCE_RUNNER: ubuntu-24.04-arm
+          PACK_ACCEPTANCE_LEANMT_COMMIT: ${{ steps.pins.outputs.leanmt_commit }}
+        run: |
+          mkdir -p output/probe
+          shopt -s nullglob
+          bundles=(output/export/*-bundle.tar.gz)
+          if [ "${#bundles[@]}" -eq 0 ]; then
+            echo "::error::no exported bundles to probe"
+            exit 1
+          fi
+          status=0
+          for bundle in "${bundles[@]}"; do
+            if ! uv run python -m versta.probe \
+              --bundle "$bundle" \
+              --probe_bin "$GITHUB_WORKSPACE/.leanmt/build/probe/leanmt-probe" \
+              --expect pass \
+              --output_dir output/probe \
+              --leanmt_commit "$PACK_ACCEPTANCE_LEANMT_COMMIT" 2>&1 | tee -a output/probe/probe.log; then
+              status=1
+            fi
+          done
+          exit "$status"
+
+      - name: Pack acceptance summary (non-blocking)
+        if: always()
+        working-directory: translation
+        run: |
+          {
+            echo "### translation deploy $VERSION — pack acceptance"
+            echo ""
+            echo '```'
+            if [ -f output/probe/probe.log ]; then
+              cat output/probe/probe.log
+            else
+              echo "no probe log"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          shopt -s nullglob
+          bundles=(output/export/*-bundle.tar.gz)
+          if [ "${#bundles[@]}" -eq 0 ]; then
+            echo "no exported bundles; skipping the golden-band verdict" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          args=()
+          for bundle in "${bundles[@]}"; do
+            args+=(--bundle "$bundle")
+          done
+          set +e
+          output=$(uv run python -m versta.batch.publish_gate "${args[@]}" \
+            --scorecards_dir output/probe/scorecards 2>&1)
+          status=$?
+          set -e
+          {
+            echo ""
+            echo "#### Digit preservation / golden band (informational, never blocks)"
+            echo '```'
+            echo "$output"
+            echo '```'
+            echo "publish gate exit: $status"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify the catalog to publish
+        working-directory: translation
+        run: |
+          uv run python - <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          from versta.batch.publish_gate import find_scorecard
+          from versta.probe.install import verify_checksum_sidecar
+          from versta.schema import validate_catalog
+
+          version = os.environ["VERSION"]
+          export_dir = Path("output/export")
+          scorecards_dir = Path("output/probe/scorecards")
+          catalog = json.loads(Path("models.json").read_text(encoding="utf-8"))
+
+          try:
+              validate_catalog(catalog)
+          except Exception as error:
+              print(f"::error::catalog is not a valid app-facing array: {error}")
+              sys.exit(1)
+
+          base = f"https://models.versta.app/translation/{version}/"
+          referenced = set()
+          failures = []
+          for group_index, group in enumerate(catalog):
+              for entry_index, entry in enumerate(group):
+                  where = (
+                      f"models.json[{group_index}][{entry_index}] "
+                      f"{entry['source_language']}->{entry['target_language']}"
+                  )
+                  if entry["version"] != version:
+                      failures.append(
+                          f"{where}: version {entry['version']} != {version}"
+                      )
+                  bundle_url = entry["bundle"]
+                  checksum_url = entry["checksum"]
+                  if not bundle_url.startswith(base):
+                      failures.append(f"{where}: bundle URL {bundle_url} is not under {base}")
+                      continue
+                  if not checksum_url.startswith(base):
+                      failures.append(f"{where}: checksum URL {checksum_url} is not under {base}")
+                  name = bundle_url.rsplit("/", 1)[-1]
+                  checksum_name = checksum_url.rsplit("/", 1)[-1]
+                  referenced.add(name)
+                  bundle = export_dir / name
+                  if not bundle.is_file():
+                      failures.append(f"{where}: exported tarball {name} is missing")
+                      continue
+                  try:
+                      digest = verify_checksum_sidecar(bundle)
+                  except Exception as error:
+                      failures.append(f"{where}: {error}")
+                      continue
+                  if bundle.stat().st_size != entry["size"]:
+                      failures.append(
+                          f"{where}: size {entry['size']} != {bundle.stat().st_size}"
+                      )
+                  if not (export_dir / checksum_name).is_file():
+                      failures.append(f"{where}: exported checksum {checksum_name} is missing")
+                  card = find_scorecard(name, digest, scorecards_dir)
+                  if card is None:
+                      failures.append(
+                          f"{where}: no scorecard covers {name} (sha256 {digest[:12]}...)"
+                      )
+                  elif (
+                      card.get("acceptance") != "pass"
+                      or card.get("expectation") != "pass"
+                  ):
+                      failures.append(
+                          f"{where}: scorecard for {name} is not a passing card "
+                          f"(acceptance={card.get('acceptance')}, "
+                          f"expectation={card.get('expectation')})"
+                      )
+
+          exported = {path.name for path in export_dir.glob("*-bundle.tar.gz")}
+          if referenced != exported:
+              failures.append(
+                  f"catalog references {sorted(referenced)} but export produced "
+                  f"{sorted(exported)}"
+              )
+
+          if failures:
+              for failure in failures:
+                  print(f"::error::{failure}")
+              sys.exit(1)
+          print(f"catalog verified: {len(referenced)} bundle(s) at {version}")
+          PY
+
+      - name: Attach scorecards, checksums and catalog
+        if: always() && steps.export.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: translation-deploy-${{ env.VERSION }}
+          overwrite: true
+          path: |
+            translation/output/probe/scorecards/*.json
+            translation/output/export/*-bundle.tar.sha256
+            translation/models.json
+          if-no-files-found: warn
+
+      # Only runs after a green probe; the publish job uploads exactly these
+      # bytes, never a re-pack.
+      - name: Attach the probed bundles for publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: translation-bundles-${{ env.VERSION }}
+          overwrite: true
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            translation/output/export/*-bundle.tar.gz
+            translation/output/export/*-bundle.tar.sha256
+            translation/models.json
+
+  # No checkout, no uv, no Python, and nothing from the artifact is executed.
+  # It only re-verifies the bytes and uploads them, so the Scaleway keys never
+  # share a runner with third-party build code.
+  publish:
+    name: publish (no build tooling)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}
+      OVERWRITE: ${{ inputs.overwrite }}
+    steps:
+      - name: Download the freshly probed bundles
+        uses: actions/download-artifact@v4
+        with:
+          name: translation-bundles-${{ env.VERSION }}
+          path: translation
+
+      - name: Verify the downloaded bytes against the catalog
+        working-directory: translation
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+
+          catalog="models.json"
+          export_dir="output/export"
+          base="https://models.versta.app/translation/$VERSION/"
+
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          [ -f "$catalog" ] || fail "models.json is missing from the artifact"
+          [ -d "$export_dir" ] || fail "expected $export_dir in the artifact"
+
+          jq -e 'type == "array"' "$catalog" >/dev/null 2>&1 \
+            || fail "catalog is not a top-level array"
+          jq -e --arg version "$VERSION" \
+            'all(.[]; (type == "array") and all(.[]; (.version == $version)))' \
+            "$catalog" >/dev/null 2>&1 \
+            || fail "catalog entries do not all carry version $VERSION"
+          count=$(jq -r '[.[][]] | length' "$catalog")
+          [ "$count" -gt 0 ] || fail "catalog references no bundles"
+
+          diff <(
+            jq -r '.[][] | .bundle, .checksum' "$catalog" | sort -u
+          ) <(
+            find "$export_dir" -maxdepth 1 -type f \
+              \( -name '*-bundle.tar.gz' -o -name '*-bundle.tar.sha256' \) \
+              -printf "$base%f\n" | sort -u
+          ) || fail 'catalog URLs do not match the artifact files'
+
+          while IFS= read -r tarball; do
+            sidecar="${tarball%.gz}.sha256"
+            [ -f "$export_dir/$sidecar" ] \
+              || fail "missing checksum sidecar $sidecar for $tarball"
+            expected=$(tr -d '[:space:]' < "$export_dir/$sidecar")
+            actual=$(sha256sum "$export_dir/$tarball" | awk '{print $1}')
+            [ "$expected" = "$actual" ] \
+              || fail "$tarball does not match its checksum sidecar $sidecar"
+          done < <(find "$export_dir" -maxdepth 1 -type f -name '*-bundle.tar.gz' -printf '%f\n' | sort)
+
+          echo "verified: $count catalog URL(s) match the artifact at $VERSION"
+
+      - name: Refuse to overwrite an existing prefix
+        env:
+          SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+          SCW_BUCKET: ${{ vars.SCW_BUCKET }}
+          SCW_REGION: ${{ vars.SCW_REGION }}
+        run: |
+          export AWS_ACCESS_KEY_ID="$SCW_ACCESS_KEY"
+          export AWS_SECRET_ACCESS_KEY="$SCW_SECRET_KEY"
+          export AWS_DEFAULT_REGION="$SCW_REGION"
+          export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
+          export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
+
+          set +e
+          count=$(aws s3api list-objects-v2 \
+            --endpoint-url "https://s3.$SCW_REGION.scw.cloud" \
+            --bucket "$SCW_BUCKET" \
+            --prefix "translation/$VERSION/" \
+            --max-keys 1 \
+            --no-paginate \
+            --query KeyCount \
+            --output text)
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ]; then
+            echo "::error::could not list s3://$SCW_BUCKET/translation/$VERSION/ (refusing to deploy)"
+            exit 1
+          fi
+          if [[ ! "$count" =~ ^[0-9]+$ ]]; then
+            echo "::error::unexpected prefix listing result '$count' (refusing to deploy)"
+            exit 1
+          fi
+          if [ "$count" -ne 0 ]; then
+            if [ "$OVERWRITE" != "true" ]; then
+              echo "::error::s3://$SCW_BUCKET/translation/$VERSION/ already exists; only a manual run with overwrite may replace it"
+              exit 1
+            fi
+            echo "manual overwrite run: allowing existing translation/$VERSION/ prefix"
+          fi
+
+      - name: Upload bundles and checksums
+        working-directory: translation
+        env:
+          SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+          SCW_BUCKET: ${{ vars.SCW_BUCKET }}
+          SCW_REGION: ${{ vars.SCW_REGION }}
+        run: |
+          export AWS_ACCESS_KEY_ID="$SCW_ACCESS_KEY"
+          export AWS_SECRET_ACCESS_KEY="$SCW_SECRET_KEY"
+          export AWS_DEFAULT_REGION="$SCW_REGION"
+          export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
+          export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
+
+          shopt -s nullglob
+          bundles=(output/export/*-bundle.tar.gz)
+          for bundle in "${bundles[@]}"; do
+            sidecar="${bundle%.gz}.sha256"
+            aws s3 cp "$bundle" \
+              "s3://$SCW_BUCKET/translation/$VERSION/$(basename "$bundle")" \
+              --endpoint-url "https://s3.$SCW_REGION.scw.cloud"
+            aws s3 cp "$sidecar" \
+              "s3://$SCW_BUCKET/translation/$VERSION/$(basename "$sidecar")" \
+              --endpoint-url "https://s3.$SCW_REGION.scw.cloud"
+          done
+
+      - name: Publish the catalog last
+        working-directory: translation
+        env:
+          SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+          SCW_BUCKET: ${{ vars.SCW_BUCKET }}
+          SCW_REGION: ${{ vars.SCW_REGION }}
+        run: |
+          export AWS_ACCESS_KEY_ID="$SCW_ACCESS_KEY"
+          export AWS_SECRET_ACCESS_KEY="$SCW_SECRET_KEY"
+          export AWS_DEFAULT_REGION="$SCW_REGION"
+          export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
+          export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
+
+          aws s3 cp models.json \
+            "s3://$SCW_BUCKET/translation/models.json" \
+            --endpoint-url "https://s3.$SCW_REGION.scw.cloud"

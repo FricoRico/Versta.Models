@@ -1,0 +1,94 @@
+name: deploy
+
+# Translation bundle deployment to the Scaleway bucket behind models.versta.app.
+#
+# Starts only on a pushed tag (version = tag name) or a manual run. Branch
+# pushes and pull requests never start it. A pushed tag is not filtered by
+# pattern on purpose: a filtered tag produces no run at all, so an invalid tag
+# would fail silently. The validate job rejects it visibly before any export.
+#
+# The build/probe job runs third-party code (uv, PyPI, the Versta.Leanmt build)
+# and the publish job receives the Scaleway keys, so they are split across a
+# reusable workflow boundary: only the keyless build touches external code. The
+# validate job reads the keys solely to check that they are present; the publish
+# job, which runs nothing from the artifact, is the only one that uses them.
+on:
+  push:
+    tags:
+      - "**"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Deployment version to publish, of the form vX.Y.Z."
+        required: true
+        type: string
+      overwrite:
+        description: "Allow overwriting an existing translation/<version>/ prefix (manual runs only)."
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Separate so a malformed tag or input fails visibly without ever entering
+  # the deployment concurrency group and evicting a waiting deploy.
+  validate:
+    name: validate version
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+    steps:
+      - name: Require main for manual runs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$REF" != "refs/heads/main" ]; then
+            echo "::error title=manual run must be from main::manual deploy runs must be dispatched from refs/heads/main, got '$REF'"
+            exit 1
+          fi
+
+      - name: Require vX.Y.Z
+        run: |
+          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error title=invalid version::expected vX.Y.Z, got '$VERSION'"
+            exit 1
+          fi
+
+      - name: Check deployment configuration
+        env:
+          SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+          SCW_BUCKET: ${{ vars.SCW_BUCKET }}
+          SCW_REGION: ${{ vars.SCW_REGION }}
+        run: |
+          missing=()
+          for name in SCW_ACCESS_KEY SCW_SECRET_KEY SCW_BUCKET SCW_REGION; do
+            if [ -z "${!name}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -ne 0 ]; then
+            echo "::error title=missing configuration::missing required value(s): ${missing[*]}"
+            exit 1
+          fi
+
+  translation:
+    name: build, probe and deploy (arm64)
+    needs: validate
+    uses: ./.github/workflows/deploy-translation.yml
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    with:
+      version: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+      overwrite: ${{ github.event_name == 'workflow_dispatch' && inputs.overwrite || false }}
+    secrets:
+      SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+      SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}

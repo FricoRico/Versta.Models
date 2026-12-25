@@ -70,7 +70,60 @@ To download and bundle many language pairs at once, provide a JSON file describi
 uv run python -m versta.batch --version v2.0.0 --input_file pairs.json --output_dir ./output
 ```
 
-This generates one tarball per language pair and a `models.json` definition that can be deployed to the cloud object storage. The deployment version (`vX.Y.Z`, usually the release tag) is required and stamped into every generated catalog entry and bundle.
+This generates one tarball per language pair and a refreshed `models.json`
+catalog. The deployment version (`vX.Y.Z`, usually the release tag) is
+required and stamped into every generated catalog entry and bundle. The input
+catalog is updated in place; a catalog entry with no fresh export fails the
+run before anything is written.
+
+## Deploying to models.versta.app
+
+`.github/workflows/deploy.yml` builds, probes and publishes the translation
+bundles and the refreshed catalog to the Scaleway bucket behind
+`https://models.versta.app`. It starts on any pushed tag (the tag name is the
+version) or a manual run; branch pushes and pull requests never start it. A
+tag or manual `version` that is not exactly `vX.Y.Z` fails the version check
+before the export instead of being silently skipped.
+
+It exports with `versta.batch --skip_publish_gate`, probes every exported
+tarball in the same run (`versta.probe --expect pass`) and verifies the
+refreshed app-facing catalog before any upload. Tarballs and `.sha256` files
+go under `translation/<version>/`; `translation/models.json` is published
+last, only after every bundle upload succeeded. Digit-preservation and
+golden-band results are reported in the run summary and never block.
+
+The Scaleway keys never share a runner with third-party build code: the
+keyless `build` job in `.github/workflows/deploy-translation.yml` runs `uv`,
+PyPI and the Versta.Leanmt build, then hands the exact probed bytes to a
+separate `publish` job. `publish` checks out and runs nothing from the
+artifact; it only re-checks the catalog and checksums (`jq`/`sha256sum`),
+refuses an existing prefix, and uploads. It can therefore be re-run on its own
+for one day if nothing was uploaded.
+
+Prerequisites (repository settings, not code):
+
+- Secrets `SCW_ACCESS_KEY` and `SCW_SECRET_KEY`: an API key with object list,
+  read and write on this bucket only.
+- Variables `SCW_BUCKET=translation-models` and `SCW_REGION=nl-ams`.
+- The bucket is the site root and must serve objects publicly; the workflow
+  sets no ACL, so confirm public read before the first run.
+- Manual runs must be dispatched from `main`.
+
+An existing `translation/<version>/` prefix is refused unless it is a manual
+run with `overwrite`; a tag run never overwrites. That prefix check runs in
+`publish`, late, so a publish-only re-run cannot skip it. Deploy runs share
+one concurrency group and never run in parallel. Missing `SCW_*` values, a
+listing error, a failed probe or a failed upload fails closed and leaves the
+live `translation/models.json` unchanged.
+
+Accepted limitations (owner decisions, not fixed here):
+
+- A manual `overwrite` run that fails halfway leaves a mix of old and new
+  bundles under the prefix while `models.json` stays the old one; re-run to
+  converge. A tag run that fails mid-upload likewise needs a manual
+  `overwrite` run.
+- After the first `v2.0.0` overwrite, `pack-acceptance` goes red until pins,
+  scorecards and bands are re-pinned in a follow-up commit.
 
 ## Quality evaluation
 

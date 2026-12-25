@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from typing import Any, Dict
 
 import pytest
 
@@ -8,7 +9,26 @@ from versta.batch.model_file import (
     save_model_file,
     update_models_json,
 )
+from versta.language_codes import bundle_slug
 from versta.schema import validate_catalog, validate_generated_catalog
+
+
+def _catalog_entry(
+    source: str, target: str, *, bidirectional: bool = True, version: str = "v0.0.0"
+) -> Dict[str, Any]:
+    slug = bundle_slug([source, target])
+    return {
+        "base_model": f"Firefox/{source}-{target}",
+        "source_language": source,
+        "target_language": target,
+        "bidirectional": bidirectional,
+        "architectures": ["BergamotTinyModel"],
+        "score": 0.0,
+        "version": version,
+        "size": 1,
+        "bundle": f"https://models.versta.app/translation/{slug}-bundle.tar.gz",
+        "checksum": f"https://models.versta.app/translation/{slug}-bundle.tar.sha256",
+    }
 
 
 def _write_input_catalog(path: Path, pairs=None) -> Path:
@@ -218,4 +238,131 @@ class TestUpdateModelsJson:
         assert forward["score"] == pytest.approx(88.1)
         assert forward["size"] == 555
         assert reverse["score"] == pytest.approx(88.1)
+        validate_catalog(updated)
+
+    def test_missing_fresh_export_fails_without_writing(self, tmp_path: Path) -> None:
+        """A same-version overwrite must not stamp the new version onto an
+        entry whose bundle was not re-exported."""
+        catalog_path = tmp_path / "models.json"
+        catalog_path.write_text(
+            json.dumps(
+                [
+                    [
+                        _catalog_entry("en", "es", version="v2.0.0"),
+                        _catalog_entry("es", "en", version="v2.0.0"),
+                    ],
+                    [
+                        _catalog_entry("en", "de", version="v2.0.0"),
+                        _catalog_entry("de", "en", version="v2.0.0"),
+                    ],
+                ],
+                indent=4,
+            )
+        )
+        original = catalog_path.read_text()
+
+        with pytest.raises(ValueError) as excinfo:
+            update_models_json(catalog_path, self._generated(tmp_path), "v2.0.0")
+
+        message = str(excinfo.value)
+        assert "en->de" in message
+        assert "de->en" in message
+        assert catalog_path.read_text() == original
+        assert not (tmp_path / "models.json.bak").exists()
+
+    def test_single_direction_needs_exact_export(self, tmp_path: Path) -> None:
+        """A non-bidirectional entry cannot borrow the reverse export."""
+        catalog_path = tmp_path / "models.json"
+        catalog_path.write_text(
+            json.dumps(
+                [[_catalog_entry("lv", "en", bidirectional=False, version="v2.0.0")]],
+                indent=4,
+            )
+        )
+
+        generated_path = tmp_path / "generated" / "models.json"
+        generated_path.parent.mkdir()
+        generated_path.write_text(
+            json.dumps(
+                {
+                    "version": "v2.0.0",
+                    "models": [
+                        [
+                            {
+                                "source_language": "en",
+                                "target_language": "lv",
+                                "architecture": "tiny",
+                                "score": 0.8,
+                                "version": "v1.12.14",
+                                "size": 100,
+                                "bundle": "https://models.example/en-lv-bundle.tar.gz",
+                                "checksum": "https://models.example/en-lv-bundle.tar.sha256",
+                            }
+                        ]
+                    ],
+                }
+            )
+        )
+
+        with pytest.raises(ValueError) as excinfo:
+            update_models_json(catalog_path, generated_path, "v2.0.0")
+
+        assert "lv->en" in str(excinfo.value)
+
+    def test_zh_hans_catalog_code_matches_registry_code(self, tmp_path: Path) -> None:
+        """The catalog's `zh-Hans` display code matches the registry `zh` code."""
+        catalog_path = tmp_path / "models.json"
+        catalog_path.write_text(
+            json.dumps(
+                [
+                    [
+                        _catalog_entry("zh-Hans", "en"),
+                        _catalog_entry("en", "zh-Hans"),
+                    ]
+                ],
+                indent=4,
+            )
+        )
+
+        generated_path = tmp_path / "generated" / "models.json"
+        generated_path.parent.mkdir()
+        generated_path.write_text(
+            json.dumps(
+                {
+                    "version": "v2.0.0",
+                    "models": [
+                        [
+                            {
+                                "source_language": "zh",
+                                "target_language": "en",
+                                "architecture": "tiny",
+                                "score": 0.9,
+                                "version": "v1.12.14",
+                                "size": 100,
+                                "bundle": "https://models.example/en-zh-bundle.tar.gz",
+                                "checksum": "https://models.example/en-zh-bundle.tar.sha256",
+                            },
+                            {
+                                "source_language": "en",
+                                "target_language": "zh",
+                                "architecture": "tiny",
+                                "score": 0.8,
+                                "version": "v1.12.14",
+                                "size": 100,
+                                "bundle": "https://models.example/en-zh-bundle.tar.gz",
+                                "checksum": "https://models.example/en-zh-bundle.tar.sha256",
+                            },
+                        ]
+                    ],
+                }
+            )
+        )
+
+        result = update_models_json(catalog_path, generated_path, "v2.0.0")
+
+        updated = json.loads(result.read_text())
+        forward, reverse = updated[0]
+        assert forward["version"] == "v2.0.0"
+        assert forward["score"] == pytest.approx(90.0)
+        assert reverse["score"] == pytest.approx(80.0)
         validate_catalog(updated)

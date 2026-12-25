@@ -57,8 +57,11 @@ uv run python -m versta.batch --version v2.0.0 --input_file models.json --output
 ```
 
 `--skip_publish_gate` exists for development/dry-run exports only. Never use
-it for artifacts meant for models.versta.app; its use is deliberate and
-loud (stdout banner) for that reason.
+it for artifacts meant for models.versta.app, except the approved CI deploy
+exception: `.github/workflows/deploy.yml` exports with the flag and then probes
+every freshly exported tarball in the same run, refusing to upload a bundle
+without a passing v1 acceptance card. Apart from that, its use is deliberate
+and loud (stdout banner) for that reason.
 
 Checks before publishing without the full batch: `uv run python -m
 versta.batch.publish_gate --bundle <tar> [--scorecards_dir ...] [--bands_file ...]`;

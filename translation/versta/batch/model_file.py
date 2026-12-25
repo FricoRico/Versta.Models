@@ -131,6 +131,10 @@ def update_models_json(existing_path: Path, generated_path: Path, version: str) 
     Descriptive fields (base_model, architectures, bidirectional, source/target language) are
     preserved unchanged.
 
+    Every catalog entry must have a matching fresh export; otherwise the refresh fails before any
+    file is written, so a same-version overwrite can never leave an entry carrying its old URL,
+    size and score under the new version.
+
     Before overwriting, the existing catalog is backed up to "<input_name>.bak" (any prior backup
     is overwritten).
 
@@ -141,12 +145,13 @@ def update_models_json(existing_path: Path, generated_path: Path, version: str) 
 
     Returns:
         Path: The path of the updated catalog (same as `existing_path`).
+
+    Raises:
+        ValueError: When one or more catalog entries have no matching fresh export. The message
+            names every unmatched direction.
     """
     existing_path = Path(existing_path)
     generated_path = Path(generated_path)
-
-    backup_path = existing_path.parent / (existing_path.name + ".bak")
-    shutil.copy2(existing_path, backup_path)
 
     with open(existing_path, "r") as f:
         catalog = load(f)
@@ -174,17 +179,21 @@ def update_models_json(existing_path: Path, generated_path: Path, version: str) 
                 return computed_by_key[reverse]
         return None
 
+    unmatched: List[str] = []
     for group in catalog:
         for entry in group:
-            entry["version"] = version
-
             match = lookup(
                 entry["source_language"],
                 entry["target_language"],
                 bool(entry.get("bidirectional")),
             )
             if match is None:
+                unmatched.append(
+                    f"{entry['source_language']}->{entry['target_language']}"
+                )
                 continue
+
+            entry["version"] = version
 
             for field in COPIED_FIELDS:
                 if field in match:
@@ -192,6 +201,16 @@ def update_models_json(existing_path: Path, generated_path: Path, version: str) 
 
             if "score" in match:
                 entry["score"] = round(float(match["score"]) * 100, 1)
+
+    if unmatched:
+        raise ValueError(
+            f"catalog refresh: no fresh export matches {len(unmatched)} catalog "
+            f"direction(s) ({', '.join(unmatched)}); refusing to publish a "
+            "catalog with stale entries"
+        )
+
+    backup_path = existing_path.parent / (existing_path.name + ".bak")
+    shutil.copy2(existing_path, backup_path)
 
     with open(existing_path, "w") as f:
         json.dump(catalog, f, indent=4)

@@ -92,7 +92,10 @@ def parse_args() -> Namespace:
         default=False,
         help="Skip the publish gate (NEU-60) for development/dry-run exports only: "
         "the produced bundles may then have no scorecard at all. Never set this "
-        "when producing artifacts meant for models.versta.app.",
+        "when producing artifacts meant for models.versta.app, except the "
+        "approved CI deploy exception: .github/workflows/deploy.yml probes every "
+        "freshly exported bundle in the same run before uploading, so it passes "
+        "this flag and then verifies each card itself.",
     )
 
     parsed_args = parser.parse_args()
