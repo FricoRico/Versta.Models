@@ -44,16 +44,58 @@ uv run python -m versta.bundle --input_dir ./output/base-q8_0 --output_dir ./out
 - `--input_dir` (single): the directory produced by `versta.export` containing the model, VAD model and `metadata.json`. The bundle id is derived from the metadata (`whisper.<variant stem>`), so no id flag is needed.
 - Output: `whisper.<variant>` tarball (`.tar.gz` + `.tar.sha256`) stamped with the module version.
 
+### `versta.batch`
+
+Exports every checked-in catalog entry as a distinct bundle and writes the
+refreshed catalog:
+
+```bash
+uv run python -m versta.batch --version v2.0.0 --input_file models.json --output_dir output/export
+```
+
+- `--version` (required): deployment version of the form `vX.Y.Z`, stamped into
+  every bundle's model and bundle metadata and into every catalog entry.
+- `--input_file`: catalog to export, defaults to `models.json`. It is read-only;
+  an `--output_dir` whose catalog would resolve to it is rejected before any
+  download. The refreshed catalog is written under `--output_dir`.
+- `--output_dir`: defaults to `output/export`; a stale output catalog is
+  deleted before exporting.
+- Each entry is exported from its catalogued `base_model` and `id` (with the
+  Silero-VAD model, as in `versta.export`) in a fresh temporary directory, then
+  renamed to its catalogued archive name — the catalog entries' file names are
+  kept because the bundler's first-segment id collides between the two Small
+  variants. Only `version`, `size`, `bundle` and `checksum` change; `id`,
+  `name`, `base_model`, `architectures` and `languages` stay as catalogued.
+- Duplicate ids or filenames fail before any download. `models.json` is written
+  only after every bundle succeeded, so a failed export leaves no catalog.
+- The deploy workflow's publish job re-verifies the catalog, checksums and
+  sizes before uploading without a model list; `speech-recognition/models.json`
+  is uploaded last, and a tag run refuses an existing
+  `speech-recognition/<version>/` prefix.
+
 ## Conventions specific to this module
 
-- Versioning here differs from the other modules: `version.txt` sits at the module root and is loaded via `versta/version.py` (exposing `VERSION`). Import `VERSION` from there rather than re-reading the file.
-- The exported `metadata.json` records the model id, filenames, sizes and the supported `languages` list; `models.json` at the module root is the app-facing catalog entry (id `large-v3-turbo-q8_0`, architecture `Whisper`) pointing at `models.versta.app/speech-recognition/...`.
+- Versioning here differs from the other modules: `version.txt` sits at the module root and is loaded via `versta/version.py` (exposing `VERSION` and `parse_version`). Import `VERSION` from there rather than re-reading the file. `version.txt` remains the single-model CLI default; the batch and deploy inject the caller's `vX.Y.Z` into the export metadata, bundle metadata and catalog.
+- The exported `metadata.json` records the model id, filenames, sizes and the supported `languages` list; `models.json` at the module root holds the two app-facing catalog entries (`small-q8_0`, `small-q4_k`; Whisper architecture) pointing at `models.versta.app/speech-recognition/<version>/...`.
 - Language codes are ISO-639-1 as recognized by the Whisper tokenizer (see `export/definitions.py`), including Cantonese `yue`. Keep that list byte-identical to whisper.cpp's tokenizer table.
 - This module has no `language.py`: whisper language handling is a single static list in `export/definitions.py`. Keep it that way.
 
 ## Verification
 
-No test suite. Smoke-check a change with the smallest variant and bundle it:
+`tests/test_batch.py` uses the stdlib `unittest` runner and fakes only the
+Hugging Face client. It exports the checked-in two-entry catalog at an
+injected version and asserts the catalogued file names stay distinct, the
+sidecars, archive contents, both metadata versions, URLs and sizes match, the
+input catalog is untouched, bad versions and an output catalog equal to the
+input are rejected before any download, and failures/duplicate names leave no
+catalog.
+
+```bash
+uv run python -m unittest discover -s tests -v
+uv run ruff check . && uv run ruff format --check .
+```
+
+Also smoke-check a change with the smallest variant and bundle it:
 
 ```bash
 uv run python -m versta.export --model-type base-q8_0

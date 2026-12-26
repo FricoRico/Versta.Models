@@ -1,17 +1,19 @@
 name: deploy
 
-# Translation bundle deployment to the Scaleway bucket behind models.versta.app.
+# Translation and speech-recognition bundle deployment to the Scaleway bucket
+# behind models.versta.app.
 #
 # Starts only on a pushed tag (version = tag name) or a manual run. Branch
 # pushes and pull requests never start it. A pushed tag is not filtered by
 # pattern on purpose: a filtered tag produces no run at all, so an invalid tag
 # would fail silently. The validate job rejects it visibly before any export.
 #
-# The build/probe job runs third-party code (uv, PyPI, the Versta.Leanmt build)
-# and the publish job receives the Scaleway keys, so they are split across a
-# reusable workflow boundary: only the keyless build touches external code. The
-# validate job reads the keys solely to check that they are present; the publish
-# job, which runs nothing from the artifact, is the only one that uses them.
+# Each module's build job runs third-party code (uv, PyPI, the Versta.Leanmt
+# build, Hugging Face downloads) and its publish job receives the Scaleway
+# keys, so they are split across reusable workflow boundaries: only the
+# keyless builds touch external code. The validate job reads the keys solely
+# to check that they are present; the publish jobs, which run nothing from the
+# artifact, are the only ones that use them.
 on:
   push:
     tags:
@@ -23,7 +25,7 @@ on:
         required: true
         type: string
       overwrite:
-        description: "Allow overwriting an existing translation/<version>/ prefix (manual runs only)."
+        description: "Allow overwriting an existing translation/ or speech-recognition/<version>/ prefix (manual runs only)."
         required: false
         type: boolean
         default: false
@@ -79,10 +81,10 @@ jobs:
             exit 1
           fi
 
-  translation:
-    name: build, probe and deploy (arm64)
+  deploy:
+    name: build and deploy modules
     needs: validate
-    uses: ./.github/workflows/deploy-translation.yml
+    uses: ./.github/workflows/deploy-modules.yml
     concurrency:
       group: deploy
       cancel-in-progress: false

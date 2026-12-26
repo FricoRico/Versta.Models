@@ -35,7 +35,7 @@ its own `versta/` Python package and its own uv-managed virtual environment:
 Per-module layout (repeated in every module):
 
 - `versta/<tool>/__main__.py` — CLI entrypoint, invoked as `uv run python -m versta.<tool>` from the module directory.
-- `versta/version.txt` (or `version.txt` at module root) — semantic version (`vX.Y.Z`) read at runtime and stamped into generated metadata. Also the source of the package version via hatchling's `[tool.hatch.version]` regex pattern (the `v` prefix is stripped for the PEP 440 distribution version). Exception: `translation/` takes the deployment version from the caller (the release tag) and keeps no `version.txt`.
+- `versta/version.txt` (or `version.txt` at module root) — semantic version (`vX.Y.Z`) read at runtime and stamped into generated metadata. Also the source of the package version via hatchling's `[tool.hatch.version]` regex pattern (the `v` prefix is stripped for the PEP 440 distribution version). Exception: `translation/` takes the deployment version from the caller (the release tag) and keeps no `version.txt`; `speech-recognition/` keeps `version.txt` as the single-model CLI default while its batch and deploy inject the release tag.
 - `versta/<tool>/metadata.py` — generates the `metadata.json` that ships inside each bundle and that the app parses at runtime.
 - `models.json` — the catalog definition consumed by the app for model downloads. Contains absolute URLs to `models.versta.app`.
 - `pyproject.toml` — PEP 621 project definition: dependencies, `requires-python` and the package version (dynamic from `version.txt`, or static in `translation/`).
@@ -84,7 +84,7 @@ Conventions shared by all CLIs:
 
 ## Testing & verification
 
-- `translation/` has a pytest suite, mypy config and GitHub Actions CI (`.github/workflows/ci.yml`); other modules are verified by running their CLIs end-to-end until they get the same treatment.
+- `translation/` has a pytest suite, mypy config and GitHub Actions CI (`.github/workflows/ci.yml`); `text-to-speech/` and `speech-recognition/` have their own suites (pytest and stdlib `unittest` respectively) run by the same workflow. Other modules are verified by running their CLIs end-to-end until they get the same treatment.
 - The minimal smoke check for a module change is a successful run of the affected tool against a small model/language pair, writing into the gitignored `output/` tree.
 - Do not add placeholder or template tests. Tests must exercise live production code and assert behavior, not implementation details.
 - Generated `metadata.json`/`models.json` files are machine-checked by the app; after changing a schema or field, verify against how `Versta.Android` parses them.
@@ -99,4 +99,4 @@ Conventions shared by all CLIs:
 - Commit summaries are sentence-case and imperative, capitalized, with no trailing period. Examples: `Add module to export speech recognition models (Whisper)`, `Changing script to download and export Firefox models`.
 - Keep commits small and focused; squash feature work before merge.
 - Never commit generated artifacts: model weights (`.bin`, `.onnx`, `.ort`, `.safetensors`), tarballs, checksums, `output/`/`export/`/`results/` trees, `__pycache__`, virtual environments, or Hugging Face caches.
-- `models.json` catalog files and `version.txt` files are committed; bump `version.txt` when the produced bundle format changes so the app can distinguish bundle generations. Exception: `translation/` keeps no `version.txt` — its bundle version is the caller-injected release tag.
+- `models.json` catalog files and `version.txt` files are committed; bump `version.txt` when the produced bundle format changes so the app can distinguish bundle generations. Exception: `translation/` keeps no `version.txt` — its bundle version is the caller-injected release tag. `speech-recognition/` deploys inject the tag too; `version.txt` remains the single-model CLI default.
