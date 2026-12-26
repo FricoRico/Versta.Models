@@ -48,10 +48,11 @@ def _normalize_digit_surface(text: str) -> str:
 # (en->ja) or "12" as Persian "۱۲" (en->fa). The check therefore compares
 # values after normalizing the output surface back to ASCII digit runs.
 # Coverage: Eastern Arabic/Persian digit scripts, English + Catalan + Spanish
-# + French cardinal number words, English ordinal words and month names, and
-# Japanese + Korean clock forms. Extend the maps when a probed pair is seen
-# to spell numbers in another language; do not accept lost/corrupted values
-# by weakening the rule.
+# + French cardinal number words, English ordinal words and month names,
+# Japanese + Korean clock forms, and the Arabic, Finnish, Indonesian, Persian,
+# German and Italian surfaces the traveler-v1 references use (REF-16). Extend
+# the maps when a probed pair is seen to spell numbers in another language; do
+# not accept lost/corrupted values by weakening the rule.
 
 _NUMBER_WORDS = {
     "zero": 0,
@@ -213,6 +214,44 @@ _NUMBER_WORDS_FR = {
     "soixante": 60,
 }
 
+# Arabic, Finnish, Indonesian, Persian, German and Italian surfaces from the
+# traveler-v1 references (REF-16 corpus self-consistency). The Arabic duals
+# "طفلان" / "طفلين" and the "for two people" surface "لشخصين" are exactly two,
+# "واحد" is one, Finnish "kahdelle" is two, the Indonesian "ber-" numerals are
+# four/five, the Persian ordinals are three/nine, and the German/Italian number
+# words are the ones the marker-clock negatives below need. No token maps to two
+# values. "nove" is also Croatian/Slovenian for "new" under the existing "may"
+# precedent: a false pass still requires the source to carry that value.
+_NUMBER_WORDS_AR = {
+    "واحد": 1,
+    "طفلان": 2,
+    "طفلين": 2,
+    "لشخصين": 2,
+}
+
+_NUMBER_WORDS_FA = {
+    "سوم": 3,
+    "نهم": 9,
+}
+
+_NUMBER_WORDS_FI = {
+    "kahdelle": 2,
+}
+
+_NUMBER_WORDS_ID = {
+    "berempat": 4,
+    "berlima": 5,
+}
+
+_NUMBER_WORDS_DE = {
+    "drei": 3,
+    "neun": 9,
+}
+
+_NUMBER_WORDS_IT = {
+    "nove": 9,
+}
+
 _WORD_TO_NUMBER: Dict[str, int] = {
     **_NUMBER_WORDS,
     **_ORDINAL_WORDS,
@@ -220,6 +259,12 @@ _WORD_TO_NUMBER: Dict[str, int] = {
     **_NUMBER_WORDS_CA,
     **_NUMBER_WORDS_ES,
     **_NUMBER_WORDS_FR,
+    **_NUMBER_WORDS_AR,
+    **_NUMBER_WORDS_FA,
+    **_NUMBER_WORDS_FI,
+    **_NUMBER_WORDS_ID,
+    **_NUMBER_WORDS_DE,
+    **_NUMBER_WORDS_IT,
 }
 
 # Clock-like value carriers, compared as (hour % 12, minute) values rather
@@ -236,7 +281,8 @@ _WORD_TO_NUMBER: Dict[str, int] = {
 # meridiem as locale style ("las 8 de la tarde" ≡ "8 pm" ≡ "20時" ≡ "오후
 # 8시"): v1 guards value corruption (dropped/doubled/changed numbers), not
 # am/pm choice. The reservation fallback below instead compares canonical
-# 24-hour values.
+# 24-hour values. The marker clocks added for the REF-16 corpus are also
+# 24-hour exact, not mod-12, and pair only against an explicit meridiem.
 _CLOCK_COLON = re.compile(r"(\d{1,2})\s*[:：]\s*(\d{2})\s*(?:am|pm|a\.m\.|p\.m\.)?\b")
 _CLOCK_JA = re.compile(r"(\d{1,2})\s*時(?!\s*間)(?:\s*(\d{1,2})\s*分)?")
 _CLOCK_KO = re.compile(r"(\d{1,2})\s*시(?!\s*간)(?:\s*(\d{1,2})\s*분)?")
@@ -246,6 +292,59 @@ _CLOCK_EN_WORD = re.compile(
     r"|eleven|twelve)\s+(o['’]clock|in\sthe\s(?:morning|afternoon|evening))\b",
     re.IGNORECASE,
 )
+
+# REF-16: localized references write a whole hour in a bare 24-hour surface
+# ("klokken 20", "um 20 Uhr", "ob 20.00") that the mod-12 extractors above do
+# not recognize. A marker carries its raw 24-hour value (hour 0-23, minute 0;
+# dot minutes only behind a prefix marker) and stays out of the (hour % 12,
+# minute) space. One alternation covers every ticket surface, so a written hour
+# yields exactly one marker ("ob 20h" is not also read as "20 h"). The guards
+# keep a marker off the digits of a colon clock, including spaces around the
+# colon ("ob 18:45", "ob 18 : 45", "10 : 00 Uhr") and off the fractional part
+# of a price ("20.15 Uhr"); the "h" form never fires when more digits follow
+# ("18 h 45").
+_MARKER_CLOCK = re.compile(
+    r"(?:"
+    r"\b(?:klokken|klockan|kello|kell|alle|ob)\s+"
+    r"((?:[01]?\d|2[0-3]))(?!\s*[:：]|\d)(?:\.(\d{2}))?"
+    r"|"
+    r"(?<![\d.,:：])((?:[01]?\d|2[0-3]))\s*(?:Uhr|часа|sati)\b"
+    r"|"
+    r"(?<![\d.,:：])((?:[01]?\d|2[0-3]))\s*h\b(?!\s*\d)"
+    r")",
+    re.IGNORECASE,
+)
+_SPACED_COLON_LEFT = re.compile(r"[:：]\s*$")
+# Explicit-meridiem clocks, the only surfaces a marker may pair with. They
+# convert to canonical 24 hours (12 am = 0, 12 pm = 12); the trailing lookahead
+# is (?!\w) rather than \b so a dotted "p.m." before a space still matches.
+_MERIDIEM_COLON = re.compile(
+    r"(?<![\d:：])((?:1[0-2]|[1-9]))\s*[:：]\s*(\d{2})\s*"
+    r"((?:am|pm|a\.m\.|p\.m\.))(?!\w)",
+    re.IGNORECASE,
+)
+_MERIDIEM_BARE = re.compile(
+    r"(?<![\d:：])((?:1[0-2]|[1-9]))\s*((?:am|pm|a\.m\.|p\.m\.))(?!\w)",
+    re.IGNORECASE,
+)
+_MERIDIEM_WORD = re.compile(
+    r"\b([1-9]|1[0-2]|one|two|three|four|five|six|seven|eight|nine|ten"
+    r"|eleven|twelve)\s+in\s+the\s+(morning|afternoon|evening)\b",
+    re.IGNORECASE,
+)
+# A bare hour that is really the minutes of a neighbouring clock ("8: 10 pm",
+# "8:10 in the evening", "8.10 pm") must not also be read as a clock of its
+# own. Reuse the spaced-colon guard and add dot/comma minute separators; the
+# colon clock itself is matched unguarded, so this only removes a second read.
+_MINUTES_LEFT = re.compile(r"(?:[:：]\s*|\d[.,])$")
+
+# REF-16 ja/ko per-unit idiom: "1人あたり" / "1인당" lexicalizes to "per
+# person", which drops the literal 1. The release is paired one-for-one and
+# never maps the bare English "per"/"person" tokens (they mean "for" in some
+# Romance outputs). A digit that is the tail of a longer run ("11人あたり") is
+# not the idiom.
+_PER_PERSON_SOURCE = re.compile(r"(?<!\d)(?<!\d[.,])1(?:人あたり|인당)")
+_PER_PERSON_OUTPUT = re.compile(r"\bper\s+person\b", re.IGNORECASE)
 
 # WRK-18 weekly sweep 50743907229: nine time-04 pairs fail only because the
 # same whole hour is written 12h with explicit PM on one side and a localized
@@ -303,36 +402,33 @@ def _normalize_number_surface(text: str) -> str:
     # Hyphenated compounds split first: "fifteen-minute" carries 15.
     tokens = text.replace("-", " ").split(" ")
     normalized = [
-        str(_WORD_TO_NUMBER[token.lower().strip(",.;:!?")])
-        if token.lower().strip(",.;:!?") in _WORD_TO_NUMBER
+        str(_WORD_TO_NUMBER[token.lower().strip(",.;:!?؟،")])
+        if token.lower().strip(",.;:!?؟،") in _WORD_TO_NUMBER
         else token
         for token in tokens
     ]
     return " ".join(normalized)
 
 
-def _clock_values(text: str) -> List[Tuple[str, Tuple[int, int]]]:
+def _clock_values(text: str) -> List[Tuple[re.Match[str], Tuple[int, int]]]:
     """
     Extracts clock values as 12h-normalized (hour, minute) tuples plus their
-    matched spans (for removal before plain digit-run comparison).
+    matches (so a caller can remove the exact span before the plain digit-run
+    comparison).
     """
-    values: List[Tuple[str, Tuple[int, int]]] = []
+    values: List[Tuple[re.Match[str], Tuple[int, int]]] = []
     for match in _CLOCK_COLON.finditer(text):
-        values.append((match.group(0), (int(match.group(1)) % 12, int(match.group(2)))))
+        values.append((match, (int(match.group(1)) % 12, int(match.group(2)))))
     for match in _CLOCK_JA.finditer(text):
-        values.append(
-            (match.group(0), (int(match.group(1)) % 12, int(match.group(2) or 0)))
-        )
+        values.append((match, (int(match.group(1)) % 12, int(match.group(2) or 0))))
     for match in _CLOCK_KO.finditer(text):
-        values.append(
-            (match.group(0), (int(match.group(1)) % 12, int(match.group(2) or 0)))
-        )
+        values.append((match, (int(match.group(1)) % 12, int(match.group(2) or 0))))
     for match in _CLOCK_MERIDIEM.finditer(text):
-        values.append((match.group(0), (int(match.group(1)) % 12, 0)))
+        values.append((match, (int(match.group(1)) % 12, 0)))
     for match in _CLOCK_EN_WORD.finditer(text):
         token = match.group(1)
         hour = int(token) if token.isdigit() else _NUMBER_WORDS[token.lower()]
-        values.append((match.group(0), (hour % 12, 0)))
+        values.append((match, (hour % 12, 0)))
     return values
 
 
@@ -340,6 +436,23 @@ def _without_spans(text: str, spans: List[str]) -> str:
     for span in spans:
         text = text.replace(span, " ", 1)
     return text
+
+
+def _without_positions(text: str, spans: List[Tuple[int, int]]) -> str:
+    """Blanks the exact matched ranges, so a paired clock cannot cut another.
+
+    Each range is replaced by the same number of spaces, so overlapping spans
+    stay valid: a shorter replacement would shift later offsets and could
+    delete a neighbouring number.
+    """
+    for start, end in sorted(spans, reverse=True):
+        text = text[:start] + " " * (end - start) + text[end:]
+    return text
+
+
+def _without_matches(text: str, matches: List[re.Match[str]]) -> str:
+    """Blanks each matched range, so a paired clock cannot cut another number."""
+    return _without_positions(text, [(match.start(), match.end()) for match in matches])
 
 
 def digit_runs(text: str) -> List[str]:
@@ -353,6 +466,229 @@ def digit_runs(text: str) -> List[str]:
         List[str]: every maximal run of digits, e.g. "18:45" -> ["18", "45"].
     """
     return _DIGIT_RUN.findall(text)
+
+
+def _match_clock_values(
+    left_clocks: List[Tuple[re.Match[str], Tuple[int, int]]],
+    right_clocks: List[Tuple[re.Match[str], Tuple[int, int]]],
+) -> Tuple[List[re.Match[str]], List[re.Match[str]]]:
+    """
+    Pairs equal 12h-normalized clock values one-for-one.
+
+    Args:
+        left_clocks (List[Tuple[re.Match[str], Tuple[int, int]]]): left-side
+            clock matches and values.
+        right_clocks (List[Tuple[re.Match[str], Tuple[int, int]]]): right-side
+            clock matches and values.
+
+    Returns:
+        Tuple[List[re.Match[str]], List[re.Match[str]]]: the matched left and
+        right matches, so the caller can drop them before the plain digit-run
+        comparison. Unmatched matches are left in place.
+    """
+    unmatched_left = Counter(value for _, value in left_clocks)
+    right_matches: List[re.Match[str]] = []
+    for match, value in right_clocks:
+        if unmatched_left.get(value, 0) > 0:
+            unmatched_left[value] -= 1
+            right_matches.append(match)
+
+    matched_left = Counter(value for _, value in left_clocks) - unmatched_left
+    left_matches: List[re.Match[str]] = []
+    for match, value in left_clocks:
+        if matched_left.get(value, 0) > 0:
+            matched_left[value] -= 1
+            left_matches.append(match)
+    return left_matches, right_matches
+
+
+def _release_per_person(source: str, output: str) -> Tuple[str, str]:
+    """
+    Releases paired ja/ko per-unit idioms against English "per person".
+
+    Args:
+        source (str): digit-normalized source.
+        output (str): digit-normalized output.
+
+    Returns:
+        Tuple[str, str]: the source with the paired idioms removed and the
+        output with the paired phrases removed. At most one idiom is released
+        per phrase, and the rest keep their literal 1 in the run comparison.
+    """
+    idioms = len(_PER_PERSON_SOURCE.findall(source))
+    phrases = len(_PER_PERSON_OUTPUT.findall(output))
+    pairs = min(idioms, phrases)
+    if pairs == 0:
+        return source, output
+    return (
+        _PER_PERSON_SOURCE.sub(" ", source, count=pairs),
+        _PER_PERSON_OUTPUT.sub(" ", output, count=pairs),
+    )
+
+
+def _marker_clocks(text: str) -> List[Tuple[int, int, Tuple[int, int]]]:
+    """
+    Extracts bare 24-hour marker clocks as (start, end, (hour 0-23, minute)).
+
+    Args:
+        text (str): text to scan.
+
+    Returns:
+        List[Tuple[int, int, Tuple[int, int]]]: matched spans and canonical
+        24-hour values, in reading order.
+    """
+    values: List[Tuple[int, int, Tuple[int, int]]] = []
+    for match in _MARKER_CLOCK.finditer(text):
+        if match.group(1) is not None:
+            hour_start = match.start(1)
+            value = (int(match.group(1)), int(match.group(2) or 0))
+        elif match.group(3) is not None:
+            hour_start = match.start(3)
+            value = (int(match.group(3)), 0)
+        else:
+            hour_start = match.start(4)
+            value = (int(match.group(4)), 0)
+        # The fixed-width lookbehind cannot see a spaced colon ("10 : 00 Uhr"),
+        # so reject an hour whose preceding text ends in a colon and spaces.
+        if _SPACED_COLON_LEFT.search(text[:hour_start]):
+            continue
+        values.append((match.start(), match.end(), value))
+    return values
+
+
+def _meridiem_hour(hour: int, meridiem: str) -> int:
+    """
+    Converts a 12-hour hour plus am/pm marker to a canonical 24-hour hour.
+
+    Args:
+        hour (int): hour on the 12-hour clock (1-12).
+        meridiem (str): am/pm marker, dotted or not, any case.
+
+    Returns:
+        int: hour on the 24-hour clock (12 am = 0, 12 pm = 12).
+    """
+    marker = meridiem.replace(".", "").lower()
+    if marker == "am":
+        return 0 if hour == 12 else hour
+    return 12 if hour == 12 else hour + 12
+
+
+def _meridiem_clocks(text: str) -> List[Tuple[int, int, Tuple[int, int]]]:
+    """
+    Extracts clocks that carry an explicit am/pm value as 24-hour (h, m) pairs.
+
+    Args:
+        text (str): text to scan.
+
+    Returns:
+        List[Tuple[int, int, Tuple[int, int]]]: matched spans and canonical
+        24-hour values, including colon clocks, bare "N am/pm" forms and
+        English "N in the morning|afternoon|evening" word clocks.
+    """
+    values: List[Tuple[int, int, Tuple[int, int]]] = []
+    for match in _MERIDIEM_COLON.finditer(text):
+        values.append(
+            (
+                match.start(),
+                match.end(),
+                (
+                    _meridiem_hour(int(match.group(1)), match.group(3)),
+                    int(match.group(2)),
+                ),
+            )
+        )
+    for match in _MERIDIEM_BARE.finditer(text):
+        if _MINUTES_LEFT.search(text[: match.start(1)]):
+            continue
+        values.append(
+            (
+                match.start(),
+                match.end(),
+                (_meridiem_hour(int(match.group(1)), match.group(2)), 0),
+            )
+        )
+    for match in _MERIDIEM_WORD.finditer(text):
+        if _MINUTES_LEFT.search(text[: match.start(1)]):
+            continue
+        token = match.group(1)
+        hour = int(token) if token.isdigit() else _NUMBER_WORDS[token.lower()]
+        meridiem = "am" if match.group(2).lower() == "morning" else "pm"
+        values.append(
+            (
+                match.start(),
+                match.end(),
+                (_meridiem_hour(hour, meridiem), 0),
+            )
+        )
+    return values
+
+
+def _marker_clock_orientation(marker_side: str, other_side: str) -> bool:
+    """
+    Tries one orientation of the marker-clock fallback.
+
+    Args:
+        marker_side (str): the side that may carry localized 24-hour markers.
+        other_side (str): the side that may carry explicit-meridiem clocks.
+
+    Returns:
+        bool: True when at least one marker pairs an explicit-meridiem clock
+        of the same canonical 24-hour value and the remaining digit-run
+        multisets are equal.
+    """
+    # Only the marker side is number-word normalized; the other side keeps its
+    # words, so a spelled-out count cannot satisfy a different literal count.
+    marker_text = _normalize_number_surface(marker_side)
+
+    marker_existing = _clock_values(marker_text)
+    other_existing = _clock_values(other_side)
+    other_consumed, marker_consumed = _match_clock_values(
+        other_existing, marker_existing
+    )
+    marker_rest = _without_matches(marker_text, marker_consumed)
+    other_rest = _without_matches(other_side, other_consumed)
+
+    markers = _marker_clocks(marker_rest)
+    if not markers:
+        return False
+    meridiem_clocks = _meridiem_clocks(other_rest)
+
+    used = [False] * len(meridiem_clocks)
+    paired_markers: List[Tuple[int, int]] = []
+    paired_meridiems: List[Tuple[int, int]] = []
+    for marker_start, marker_end, marker_value in markers:
+        for index, (meridiem_start, meridiem_end, meridiem_value) in enumerate(
+            meridiem_clocks
+        ):
+            if not used[index] and meridiem_value == marker_value:
+                used[index] = True
+                paired_markers.append((marker_start, marker_end))
+                paired_meridiems.append((meridiem_start, meridiem_end))
+                break
+    if not paired_markers:
+        return False
+
+    marker_final = _without_positions(marker_rest, paired_markers)
+    other_final = _without_positions(other_rest, paired_meridiems)
+    return Counter(digit_runs(marker_final)) == Counter(digit_runs(other_final))
+
+
+def _marker_clock_fallback(source: str, output: str) -> bool:
+    """
+    Retries the digit rule with 24-hour marker clocks paired to am/pm clocks.
+
+    Args:
+        source (str): digit-normalized source.
+        output (str): digit-normalized output.
+
+    Returns:
+        bool: True when either orientation pairs at least one marker and leaves
+        equal digit-run multisets.
+    """
+    released_source, released_output = _release_per_person(source, output)
+    return _marker_clock_orientation(
+        released_source, released_output
+    ) or _marker_clock_orientation(released_output, released_source)
 
 
 def digit_preservation(source: str, output: str) -> bool:
@@ -379,6 +715,18 @@ def digit_preservation(source: str, output: str) -> bool:
     content, so changed hours, AM/PM mismatches, missing or changed counts,
     minute forms, ranges and additional clocks still fail.
 
+    Ja/ko per-unit idioms ("1人あたり" / "1인당") release their literal 1
+    one-for-one against an English "per person" phrase, so the idiom passes
+    while every other digit still compares.
+
+    A second fallback (REF-16) pairs a bare localized 24-hour marker
+    ("klokken 20", "um 20 Uhr", "ob 20.30") with an explicit-meridiem clock
+    on the other side only when both convert to the same 24-hour value, after
+    the existing mod-12 matching has run. It is 24-hour exact and meridiem
+    bound, never pairs two markers, and requires the remaining digit-run
+    multisets to be equal, so changed hours, minutes or meridiems, extra
+    clocks and dotted prices still fail.
+
     Args:
         source (str): probe source sentence.
         output (str): engine output for that sentence.
@@ -389,8 +737,9 @@ def digit_preservation(source: str, output: str) -> bool:
     source = _normalize_digit_surface(source)
     output = _normalize_digit_surface(output)
     normalized_output = _normalize_number_surface(output)
-    source_clocks = _clock_values(source)
-    output_clocks = _clock_values(normalized_output)
+    released_source, released_output = _release_per_person(source, normalized_output)
+    source_clocks = _clock_values(released_source)
+    output_clocks = _clock_values(released_output)
 
     # A source clock that finds an output clock of the same value is compared
     # 12h-normalized and both spans leave the plain-run comparison. A source
@@ -405,28 +754,24 @@ def digit_preservation(source: str, output: str) -> bool:
     # match. Output clocks that match no source clock keep their digits in
     # the run comparison (the source may express the same value as plain
     # text).
-    unmatched_source = Counter(value for _, value in source_clocks)
-    consumed_output_spans: List[str] = []
-    for span, value in output_clocks:
-        if unmatched_source.get(value, 0) > 0:
-            unmatched_source[value] -= 1
-            consumed_output_spans.append(span)
+    consumed_source_spans, consumed_output_spans = _match_clock_values(
+        source_clocks, output_clocks
+    )
 
-    matched_source = Counter(value for _, value in source_clocks) - unmatched_source
-    consumed_source_spans: List[str] = []
-    for span, value in source_clocks:
-        if matched_source.get(value, 0) > 0:
-            matched_source[value] -= 1
-            consumed_source_spans.append(span)
-
-    source_rest = _without_spans(source, consumed_source_spans)
-    output_rest = _without_spans(normalized_output, consumed_output_spans)
+    source_rest = _without_spans(
+        released_source, [match.group(0) for match in consumed_source_spans]
+    )
+    output_rest = _without_spans(
+        released_output, [match.group(0) for match in consumed_output_spans]
+    )
 
     output_runs = Counter(digit_runs(output_rest))
     for run in digit_runs(source_rest):
         if output_runs.get(run, 0) <= 0:
-            return _same_reservation(source, output) or _same_reservation(
-                output, source
+            return (
+                _same_reservation(source, output)
+                or _same_reservation(output, source)
+                or _marker_clock_fallback(source, output)
             )
         output_runs[run] -= 1
     return True
