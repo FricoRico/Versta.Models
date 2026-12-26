@@ -1,0 +1,233 @@
+name: deploy-speech-recognition
+
+# Reusable speech-recognition deployment: a keyless build job exports every
+# catalogued whisper.cpp bundle and hands the exact bytes to a separate publish
+# job that never checks out, runs uv/Python or executes anything from the
+# artifact. Called by deploy-modules.yml.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Deployment version to publish, of the form vX.Y.Z."
+        required: true
+        type: string
+      overwrite:
+        description: "Allow replacing an existing speech-recognition/<version>/ prefix."
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      SCW_ACCESS_KEY:
+        required: true
+      SCW_SECRET_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Exports every checked-in catalog entry at the deployment version. This job
+  # never references SCW_* so third-party download/build code cannot read the
+  # keys.
+  build:
+    name: build speech-recognition bundles
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Export the speech-recognition bundles
+        working-directory: speech-recognition
+        run: |
+          uv sync
+          uv run python -m versta.batch \
+            --version "$VERSION" \
+            --input_file models.json \
+            --output_dir output/export
+
+      - name: Attach the bundles for publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: speech-recognition-bundles-${{ env.VERSION }}
+          overwrite: true
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            speech-recognition/output/export/*.tar.gz
+            speech-recognition/output/export/*.tar.sha256
+            speech-recognition/output/export/models.json
+
+  # No checkout, no uv, no Python, and nothing from the artifact is executed.
+  # It only re-verifies the bytes and uploads them, so the Scaleway keys never
+  # share a runner with third-party build code.
+  publish:
+    name: publish speech-recognition (no build tooling)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}
+      OVERWRITE: ${{ inputs.overwrite }}
+    steps:
+      - name: Download the freshly exported bundles
+        uses: actions/download-artifact@v4
+        with:
+          name: speech-recognition-bundles-${{ env.VERSION }}
+          path: speech-recognition/output/export
+
+      - name: Verify the downloaded bytes against the catalog
+        working-directory: speech-recognition
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+
+          export_dir="output/export"
+          catalog="$export_dir/models.json"
+          base="https://models.versta.app/speech-recognition/$VERSION/"
+
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          [ -f "$catalog" ] || fail "models.json is missing from the artifact"
+          [ -d "$export_dir" ] || fail "expected $export_dir in the artifact"
+
+          jq -e 'type == "array" and length > 0' "$catalog" >/dev/null 2>&1 \
+            || fail "catalog is not a non-empty array"
+          jq -e --arg version "$VERSION" \
+            'all(.[]; .version == $version)' "$catalog" >/dev/null 2>&1 \
+            || fail "catalog entries do not all carry version $VERSION"
+
+          diff <(
+            jq -r '.[] | .bundle, .checksum' "$catalog" | sort
+          ) <(
+            find "$export_dir" -maxdepth 1 -type f \
+              \( -name '*.tar.gz' -o -name '*.tar.sha256' \) \
+              -printf "$base%f\n" | sort
+          ) || fail 'catalog URLs do not match the artifact files'
+
+          while IFS=$'\t' read -r id version bundle checksum size; do
+            [ "$version" = "$VERSION" ] || fail "$id: catalog version $version != $VERSION"
+            tarball_name="${bundle##*/}"
+            sidecar_name="${checksum##*/}"
+            tarball="$export_dir/$tarball_name"
+            sidecar="$export_dir/$sidecar_name"
+            [ -f "$tarball" ] || fail "$id: tarball $tarball_name is missing"
+            [ -f "$sidecar" ] || fail "$id: checksum sidecar $sidecar_name is missing"
+
+            expected_digest=$(tr -d '[:space:]' < "$sidecar")
+            [[ "$expected_digest" =~ ^[0-9a-f]{64}$ ]] \
+              || fail "$sidecar_name is not a bare SHA-256"
+            actual_digest=$(sha256sum "$tarball" | awk '{print $1}')
+            [ "$expected_digest" = "$actual_digest" ] \
+              || fail "$tarball_name does not match its checksum sidecar"
+
+            actual_size=$(stat -c '%s' "$tarball")
+            [ "$actual_size" = "$size" ] \
+              || fail "$tarball_name: catalog size $size != $actual_size"
+          done < <(
+            jq -r '.[] | [.id, .version, .bundle, .checksum, (.size | tostring)] | @tsv' \
+              "$catalog"
+          )
+
+          count=$(jq 'length' "$catalog")
+          echo "verified: $count bundles, checksums and sizes match the catalog at $VERSION"
+
+      - name: Refuse to overwrite an existing prefix
+        env:
+          SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+          SCW_BUCKET: ${{ vars.SCW_BUCKET }}
+          SCW_REGION: ${{ vars.SCW_REGION }}
+        run: |
+          export AWS_ACCESS_KEY_ID="$SCW_ACCESS_KEY"
+          export AWS_SECRET_ACCESS_KEY="$SCW_SECRET_KEY"
+          export AWS_DEFAULT_REGION="$SCW_REGION"
+          export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
+          export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
+
+          set +e
+          count=$(aws s3api list-objects-v2 \
+            --endpoint-url "https://s3.$SCW_REGION.scw.cloud" \
+            --bucket "$SCW_BUCKET" \
+            --prefix "speech-recognition/$VERSION/" \
+            --max-keys 1 \
+            --no-paginate \
+            --query KeyCount \
+            --output text)
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ]; then
+            echo "::error::could not list s3://$SCW_BUCKET/speech-recognition/$VERSION/ (refusing to deploy)"
+            exit 1
+          fi
+          if [[ ! "$count" =~ ^[0-9]+$ ]]; then
+            echo "::error::unexpected prefix listing result '$count' (refusing to deploy)"
+            exit 1
+          fi
+          if [ "$count" -ne 0 ]; then
+            if [ "$OVERWRITE" != "true" ]; then
+              echo "::error::s3://$SCW_BUCKET/speech-recognition/$VERSION/ already exists; only a manual run with overwrite may replace it"
+              exit 1
+            fi
+            echo "manual overwrite run: allowing existing speech-recognition/$VERSION/ prefix"
+          fi
+
+      - name: Upload bundles and checksums
+        working-directory: speech-recognition
+        env:
+          SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+          SCW_BUCKET: ${{ vars.SCW_BUCKET }}
+          SCW_REGION: ${{ vars.SCW_REGION }}
+        run: |
+          export AWS_ACCESS_KEY_ID="$SCW_ACCESS_KEY"
+          export AWS_SECRET_ACCESS_KEY="$SCW_SECRET_KEY"
+          export AWS_DEFAULT_REGION="$SCW_REGION"
+          export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
+          export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
+
+          shopt -s nullglob
+          bundles=(output/export/*.tar.gz)
+          for bundle in "${bundles[@]}"; do
+            sidecar="${bundle%.gz}.sha256"
+            aws s3 cp "$bundle" \
+              "s3://$SCW_BUCKET/speech-recognition/$VERSION/$(basename "$bundle")" \
+              --acl public-read \
+              --endpoint-url "https://s3.$SCW_REGION.scw.cloud"
+            aws s3 cp "$sidecar" \
+              "s3://$SCW_BUCKET/speech-recognition/$VERSION/$(basename "$sidecar")" \
+              --acl public-read \
+              --endpoint-url "https://s3.$SCW_REGION.scw.cloud"
+          done
+
+      - name: Publish the catalog last
+        working-directory: speech-recognition
+        env:
+          SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+          SCW_BUCKET: ${{ vars.SCW_BUCKET }}
+          SCW_REGION: ${{ vars.SCW_REGION }}
+        run: |
+          export AWS_ACCESS_KEY_ID="$SCW_ACCESS_KEY"
+          export AWS_SECRET_ACCESS_KEY="$SCW_SECRET_KEY"
+          export AWS_DEFAULT_REGION="$SCW_REGION"
+          export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
+          export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
+
+          aws s3 cp output/export/models.json \
+            "s3://$SCW_BUCKET/speech-recognition/models.json" \
+            --acl public-read \
+            --endpoint-url "https://s3.$SCW_REGION.scw.cloud"

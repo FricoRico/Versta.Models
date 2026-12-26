@@ -2,7 +2,8 @@ name: deploy-translation
 
 # Reusable translation deployment: a keyless arm64 build/probe job hands the
 # freshly probed bundles to a separate publish job that never checks out or
-# builds anything and only talks to the Scaleway bucket. Called by deploy.yml.
+# builds anything and only talks to the Scaleway bucket. Called by
+# deploy-modules.yml.
 on:
   workflow_call:
     inputs:

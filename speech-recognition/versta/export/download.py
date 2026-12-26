@@ -6,6 +6,7 @@ from pathlib import Path
 from huggingface_hub import HfApi, hf_hub_download, list_repo_files
 
 from .metadata import generate_metadata
+from ..version import VERSION
 
 DEFAULT_VAD_REPO = "ggml-org/whisper-vad"
 DEFAULT_VAD_FILENAME = "ggml-silero-v6.2.0.bin"
@@ -110,6 +111,7 @@ def download_model(
     languages: list = None,
     vad_repo: str = DEFAULT_VAD_REPO,
     vad_filename: str = DEFAULT_VAD_FILENAME,
+    version: str = VERSION,
 ) -> Path:
     """
     Downloads a whisper.cpp ggml model (and its required Silero-VAD model) from Hugging Face
@@ -127,6 +129,8 @@ def download_model(
             or ``["en"]`` for English-only (".en") model variants.
         vad_repo (str): Hugging Face repository id holding the VAD model.
         vad_filename (str): VAD model filename.
+        version (str): Version stamped into the model metadata. Defaults to the module
+            ``version.txt`` value; the deploy batch injects the release tag.
 
     Returns:
         Path: The output directory containing the downloaded models and metadata.
@@ -148,7 +152,13 @@ def download_model(
     vad_size = get_file_size(vad_repo, vad_filename) or os.path.getsize(vad_path)
 
     metadata_file = generate_metadata(
-        model_dir, model_type, repo_id, model_filename, vad_filename, languages
+        model_dir,
+        model_type,
+        repo_id,
+        model_filename,
+        vad_filename,
+        languages,
+        version,
     )
 
     with open(metadata_file, "r", encoding="utf-8") as handle:

@@ -1,0 +1,48 @@
+name: deploy-modules
+
+# Calls the per-module deploy workflows in parallel. Each module publishes
+# independently: a failing module turns the run red and leaves its own live
+# catalog untouched without rolling back the others. The caller holds the
+# deploy concurrency lock across this whole workflow, so two deploy runs never
+# publish concurrently and the module jobs never cancel each other.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Deployment version to publish, of the form vX.Y.Z."
+        required: true
+        type: string
+      overwrite:
+        description: "Allow replacing an existing <module>/<version>/ prefix."
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      SCW_ACCESS_KEY:
+        required: true
+      SCW_SECRET_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  translation:
+    name: translation
+    uses: ./.github/workflows/deploy-translation.yml
+    with:
+      version: ${{ inputs.version }}
+      overwrite: ${{ inputs.overwrite }}
+    secrets:
+      SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+      SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+
+  speech-recognition:
+    name: speech recognition
+    uses: ./.github/workflows/deploy-speech-recognition.yml
+    with:
+      version: ${{ inputs.version }}
+      overwrite: ${{ inputs.overwrite }}
+    secrets:
+      SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+      SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
