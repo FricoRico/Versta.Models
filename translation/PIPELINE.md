@@ -361,27 +361,45 @@ bundles plus a refreshed catalog to the Scaleway bucket behind
 `https://models.versta.app`. It starts on any pushed tag (the tag name is the
 version) or a manual run; branch pushes and pull requests never start it. A
 tag or manual `version` that is not exactly `vX.Y.Z` fails the version check
-before the export instead of being silently skipped. It covers
-translation only.
+before the export instead of being silently skipped.
 
-On `ubuntu-24.04-arm` it builds the pinned `leanmt-probe`, exports with
-`versta.batch --skip_publish_gate` (the approved CI exception above), probes
-every exported tarball in the same run with `versta.probe --expect pass`,
-then verifies the refreshed catalog before any upload. Tarballs and `.sha256`
-files go to `translation/<version>/`; the refreshed app-facing
-`translation/models.json` is uploaded last, after every bundle upload
-succeeded. Nothing is committed back. Digit-preservation and golden-band
-results appear in the run summary and never block.
+`.github/workflows/deploy-modules.yml` runs the translation and
+speech-recognition deploys in parallel at that same version. Each module
+publishes independently: a failing module turns the run red and leaves its
+own live catalog untouched without rolling back the others. Both share one
+deploy concurrency lock and the same `overwrite` input.
+
+For translation, on `ubuntu-24.04-arm` it builds the pinned `leanmt-probe`,
+exports with `versta.batch --skip_publish_gate` (the approved CI exception
+above), probes every exported tarball in the same run with `versta.probe
+--expect pass`, then verifies the refreshed catalog before any upload.
+Tarballs and `.sha256` files go to `translation/<version>/`; the refreshed
+app-facing `translation/models.json` is uploaded last, after every bundle
+upload succeeded. Nothing is committed back. Digit-preservation and
+golden-band results appear in the run summary and never block.
+
+Speech-recognition follows the same build/publish split under
+`speech-recognition/<version>/` via
+`.github/workflows/deploy-speech-recognition.yml`: the keyless build exports
+the catalog's four bundles (Whisper Small and Medium, each regular and Q4_K)
+with `versta.batch --version`, then the catalog
+`speech-recognition/models.json` is uploaded last. The deployment version is
+stamped into each bundle's metadata, every catalog entry and the URL path
+segment, so all four publish at the tag version.
 
 The work is split so the Scaleway keys never share a runner with third-party
 build code: the keyless `build` job in the reusable
 `.github/workflows/deploy-translation.yml` runs `setup-uv`, PyPI and the
 Versta.Leanmt build, then hands the exact probed bytes (tarballs, `.sha256`
 files and catalog) to a separate `publish` job. `publish` runs no checkout,
-`uv` or Python and executes nothing from the artifact; it only re-checks the
-catalog and checksums with `jq`/`sha256sum`, refuses an existing prefix, and
-uploads. Consequently `publish` can be re-run on its own for one day if
-nothing was uploaded.
+`uv` or Python and executes nothing from the artifact; it fetches the shared
+`.github/scripts/publish-bundles.sh` at the commit SHA (no checkout), which
+re-checks the catalog and checksums with `jq`/`sha256sum`, refuses an existing
+prefix, and uploads. Consequently `publish` can be re-run on its own for one
+day if nothing was uploaded. The speech-recognition workflow applies the same
+split and the same shared script (`flat` catalog shape): its keyless build
+downloads from Hugging Face and its publish job re-verifies the bytes before
+uploading.
 
 Prerequisites (repository settings, not code):
 
@@ -395,20 +413,25 @@ Prerequisites (repository settings, not code):
   the catalog as `public-read`; no manual visibility step is needed.
 - Manual runs must be dispatched from `main`.
 
-The workflow refuses an existing `translation/<version>/` prefix unless it is
-a manual run with `overwrite`; a tag run never overwrites. That prefix check
-runs in `publish`, late, so a publish-only re-run cannot skip it. Deploy runs
-share one concurrency group with `cancel-in-progress: false`, so they never run
-in parallel. Missing `SCW_ACCESS_KEY`, `SCW_SECRET_KEY`, `SCW_BUCKET` or
+The workflows refuse an existing `translation/<version>/` or
+`speech-recognition/<version>/` prefix unless it is a manual run with
+`overwrite`; a tag run never overwrites. That prefix check runs in `publish`,
+late, so a publish-only re-run cannot skip it. Deploy runs share one
+concurrency group with `cancel-in-progress: false`, so they never run in
+parallel. Missing `SCW_ACCESS_KEY`, `SCW_SECRET_KEY`, `SCW_BUCKET` or
 `SCW_REGION`, a listing error, a failed v1 probe or a failed upload fails
-closed, and the live `translation/models.json` stays unchanged.
+closed, and the live module catalog stays unchanged.
 
 Accepted limitations (owner decisions, not fixed here):
 
-- A manual `overwrite` run that fails halfway leaves a mix of old and new
-  bundles under the prefix while `models.json` stays the old one; re-run to
-  converge. A tag run that fails mid-upload likewise needs a manual
-  `overwrite` run.
+- One `overwrite` input reaches every module, so a manual `overwrite` run
+  rebuilds and replaces each module's files at that version, not only the
+  module whose upload failed; a half-finished run leaves a mix of old and new
+  bundles under that module's prefix while its `models.json` stays the old
+  one, so re-run to converge. A tag run that fails mid-upload likewise needs a
+  manual `overwrite` run. Because that recovery rewrites the modules that were
+  already healthy, prefer a new patch tag: it publishes a fresh version without
+  touching the existing one.
 - After the first `v2.0.0` overwrite, `pack-acceptance` goes red until pins,
   scorecards and bands are re-pinned in a follow-up commit.
 

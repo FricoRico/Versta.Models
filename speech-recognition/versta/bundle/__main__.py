@@ -8,6 +8,7 @@ from typing import TypedDict
 from .bundle_tar import bundle_files, create_checksum
 from .metadata import generate_bundle_metadata
 from .utils import copy_contents, remove_folder
+from ..version import VERSION
 
 
 class Output(TypedDict):
@@ -68,7 +69,22 @@ def main(
     output_dir: Path,
     keep_intermediates: bool = False,
     keep_input: bool = False,
-):
+    version: str = VERSION,
+) -> Output:
+    """
+    Bundles a previously exported model directory into a tarball plus checksum.
+
+    Args:
+        input_dir (Path): Directory produced by ``versta.export``.
+        output_dir (Path): Directory where the bundle and checksum are written.
+        keep_intermediates (bool): Keep the staging directory when True.
+        keep_input (bool): Keep the input directory when True.
+        version (str): Version stamped into the bundle metadata. Defaults to the module
+            ``version.txt`` value; the deploy batch injects the release tag.
+
+    Returns:
+        Output: The bundle and checksum paths.
+    """
     # Step 1: Load the per-model metadata written by the export module. The model id is
     # read from this file, so the bundle step does not need it passed in explicitly.
     metadata_path = input_dir / "metadata.json"
@@ -92,7 +108,7 @@ def main(
     # Step 3: Generate the bundle-level metadata (SpeechRecognitionBundleMetadata schema).
     # Languages are taken automatically from the bundled model metadata.
     generate_bundle_metadata(
-        name, model_metadata, intermediates_dir, directory=model_id
+        name, model_metadata, intermediates_dir, directory=model_id, version=version
     )
 
     # Step 4: Bundle the folders into a single .tar.gz file

@@ -1,0 +1,112 @@
+name: deploy-speech-recognition
+
+# Reusable speech-recognition deployment: a keyless build job exports every
+# catalogued whisper.cpp bundle and hands the exact bytes to a separate publish
+# job that never checks out, runs uv/Python or executes anything from the
+# artifact. The publish job fetches .github/scripts/publish-bundles.sh at the
+# commit SHA (no checkout) and runs it against the artifact, so the Scaleway
+# keys never share a runner with third-party build code. Called by
+# deploy-modules.yml.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Deployment version to publish, of the form vX.Y.Z."
+        required: true
+        type: string
+      overwrite:
+        description: "Allow replacing an existing speech-recognition/<version>/ prefix."
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      SCW_ACCESS_KEY:
+        required: true
+      SCW_SECRET_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Exports every checked-in catalog entry at the deployment version. This job
+  # never references SCW_* so third-party download/build code cannot read the
+  # keys.
+  build:
+    name: build speech-recognition bundles
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Export the speech-recognition bundles
+        working-directory: speech-recognition
+        run: |
+          uv sync
+          uv run python -m versta.batch \
+            --version "$VERSION" \
+            --input_file models.json \
+            --output_dir output/export
+
+      - name: Attach the bundles for publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: speech-recognition-bundles-${{ env.VERSION }}
+          overwrite: true
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            speech-recognition/output/export/*.tar.gz
+            speech-recognition/output/export/*.tar.sha256
+            speech-recognition/output/export/models.json
+
+  # No checkout, no uv, no Python, and nothing from the artifact is executed.
+  # It only re-verifies the bytes and uploads them, so the Scaleway keys never
+  # share a runner with third-party build code.
+  publish:
+    name: publish speech-recognition (no build tooling)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}
+      OVERWRITE: ${{ inputs.overwrite }}
+    steps:
+      - name: Download the freshly exported bundles
+        uses: actions/download-artifact@v4
+        with:
+          name: speech-recognition-bundles-${{ env.VERSION }}
+          path: speech-recognition/output/export
+
+      - name: Fetch the shared publish script
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api \
+            -H "Accept: application/vnd.github.raw" \
+            "repos/${{ github.repository }}/contents/.github/scripts/publish-bundles.sh?ref=${{ github.sha }}" \
+            > "$RUNNER_TEMP/publish-bundles.sh"
+
+      - name: Publish the bundles and catalog
+        env:
+          SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+          SCW_BUCKET: ${{ vars.SCW_BUCKET }}
+          SCW_REGION: ${{ vars.SCW_REGION }}
+        run: |
+          bash "$RUNNER_TEMP/publish-bundles.sh" \
+            speech-recognition \
+            speech-recognition/output/export/models.json \
+            speech-recognition/output/export \
+            flat

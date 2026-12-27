@@ -2,7 +2,10 @@ name: deploy-translation
 
 # Reusable translation deployment: a keyless arm64 build/probe job hands the
 # freshly probed bundles to a separate publish job that never checks out or
-# builds anything and only talks to the Scaleway bucket. Called by deploy.yml.
+# builds anything. The publish job fetches .github/scripts/publish-bundles.sh
+# at the commit SHA (no checkout) and runs it against the artifact, so the
+# Scaleway keys never share a runner with third-party build code. Called by
+# deploy-modules.yml.
 on:
   workflow_call:
     inputs:
@@ -280,136 +283,24 @@ jobs:
           name: translation-bundles-${{ env.VERSION }}
           path: translation
 
-      - name: Verify the downloaded bytes against the catalog
-        working-directory: translation
+      - name: Fetch the shared publish script
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          export LC_ALL=C
+          gh api \
+            -H "Accept: application/vnd.github.raw" \
+            "repos/${{ github.repository }}/contents/.github/scripts/publish-bundles.sh?ref=${{ github.sha }}" \
+            > "$RUNNER_TEMP/publish-bundles.sh"
 
-          catalog="models.json"
-          export_dir="output/export"
-          base="https://models.versta.app/translation/$VERSION/"
-
-          fail() {
-            echo "::error::$1"
-            exit 1
-          }
-
-          [ -f "$catalog" ] || fail "models.json is missing from the artifact"
-          [ -d "$export_dir" ] || fail "expected $export_dir in the artifact"
-
-          jq -e 'type == "array"' "$catalog" >/dev/null 2>&1 \
-            || fail "catalog is not a top-level array"
-          jq -e --arg version "$VERSION" \
-            'all(.[]; (type == "array") and all(.[]; (.version == $version)))' \
-            "$catalog" >/dev/null 2>&1 \
-            || fail "catalog entries do not all carry version $VERSION"
-          count=$(jq -r '[.[][]] | length' "$catalog")
-          [ "$count" -gt 0 ] || fail "catalog references no bundles"
-
-          diff <(
-            jq -r '.[][] | .bundle, .checksum' "$catalog" | sort -u
-          ) <(
-            find "$export_dir" -maxdepth 1 -type f \
-              \( -name '*-bundle.tar.gz' -o -name '*-bundle.tar.sha256' \) \
-              -printf "$base%f\n" | sort -u
-          ) || fail 'catalog URLs do not match the artifact files'
-
-          while IFS= read -r tarball; do
-            sidecar="${tarball%.gz}.sha256"
-            [ -f "$export_dir/$sidecar" ] \
-              || fail "missing checksum sidecar $sidecar for $tarball"
-            expected=$(tr -d '[:space:]' < "$export_dir/$sidecar")
-            actual=$(sha256sum "$export_dir/$tarball" | awk '{print $1}')
-            [ "$expected" = "$actual" ] \
-              || fail "$tarball does not match its checksum sidecar $sidecar"
-          done < <(find "$export_dir" -maxdepth 1 -type f -name '*-bundle.tar.gz' -printf '%f\n' | sort)
-
-          echo "verified: $count catalog URL(s) match the artifact at $VERSION"
-
-      - name: Refuse to overwrite an existing prefix
+      - name: Publish the bundles and catalog
         env:
           SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
           SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
           SCW_BUCKET: ${{ vars.SCW_BUCKET }}
           SCW_REGION: ${{ vars.SCW_REGION }}
         run: |
-          export AWS_ACCESS_KEY_ID="$SCW_ACCESS_KEY"
-          export AWS_SECRET_ACCESS_KEY="$SCW_SECRET_KEY"
-          export AWS_DEFAULT_REGION="$SCW_REGION"
-          export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
-          export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
-
-          set +e
-          count=$(aws s3api list-objects-v2 \
-            --endpoint-url "https://s3.$SCW_REGION.scw.cloud" \
-            --bucket "$SCW_BUCKET" \
-            --prefix "translation/$VERSION/" \
-            --max-keys 1 \
-            --no-paginate \
-            --query KeyCount \
-            --output text)
-          status=$?
-          set -e
-          if [ "$status" -ne 0 ]; then
-            echo "::error::could not list s3://$SCW_BUCKET/translation/$VERSION/ (refusing to deploy)"
-            exit 1
-          fi
-          if [[ ! "$count" =~ ^[0-9]+$ ]]; then
-            echo "::error::unexpected prefix listing result '$count' (refusing to deploy)"
-            exit 1
-          fi
-          if [ "$count" -ne 0 ]; then
-            if [ "$OVERWRITE" != "true" ]; then
-              echo "::error::s3://$SCW_BUCKET/translation/$VERSION/ already exists; only a manual run with overwrite may replace it"
-              exit 1
-            fi
-            echo "manual overwrite run: allowing existing translation/$VERSION/ prefix"
-          fi
-
-      - name: Upload bundles and checksums
-        working-directory: translation
-        env:
-          SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
-          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
-          SCW_BUCKET: ${{ vars.SCW_BUCKET }}
-          SCW_REGION: ${{ vars.SCW_REGION }}
-        run: |
-          export AWS_ACCESS_KEY_ID="$SCW_ACCESS_KEY"
-          export AWS_SECRET_ACCESS_KEY="$SCW_SECRET_KEY"
-          export AWS_DEFAULT_REGION="$SCW_REGION"
-          export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
-          export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
-
-          shopt -s nullglob
-          bundles=(output/export/*-bundle.tar.gz)
-          for bundle in "${bundles[@]}"; do
-            sidecar="${bundle%.gz}.sha256"
-            aws s3 cp "$bundle" \
-              "s3://$SCW_BUCKET/translation/$VERSION/$(basename "$bundle")" \
-              --acl public-read \
-              --endpoint-url "https://s3.$SCW_REGION.scw.cloud"
-            aws s3 cp "$sidecar" \
-              "s3://$SCW_BUCKET/translation/$VERSION/$(basename "$sidecar")" \
-              --acl public-read \
-              --endpoint-url "https://s3.$SCW_REGION.scw.cloud"
-          done
-
-      - name: Publish the catalog last
-        working-directory: translation
-        env:
-          SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
-          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
-          SCW_BUCKET: ${{ vars.SCW_BUCKET }}
-          SCW_REGION: ${{ vars.SCW_REGION }}
-        run: |
-          export AWS_ACCESS_KEY_ID="$SCW_ACCESS_KEY"
-          export AWS_SECRET_ACCESS_KEY="$SCW_SECRET_KEY"
-          export AWS_DEFAULT_REGION="$SCW_REGION"
-          export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
-          export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
-
-          aws s3 cp models.json \
-            "s3://$SCW_BUCKET/translation/models.json" \
-            --acl public-read \
-            --endpoint-url "https://s3.$SCW_REGION.scw.cloud"
+          bash "$RUNNER_TEMP/publish-bundles.sh" \
+            translation \
+            translation/models.json \
+            translation/output/export \
+            nested
