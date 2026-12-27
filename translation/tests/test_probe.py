@@ -255,6 +255,88 @@ def test_corpus_chrf_rejects_misaligned_input():
         ("I need 3 tickets.", "Necesito 33 billetes.", False),
         ("Room 214.", "Habitación 1214.", False),
         ("Turn left and walk 200 meters.", "Gire a la izquierda.", False),
+        # corpus reference gap classes: bare 24-hour hour vs "8 pm"
+        (
+            "Jeg har en reservation klokken 20 for 2 personer.",
+            "I have a reservation at 8 pm for 2 people.",
+            True,
+        ),
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Jeg har en reservation klokken 20 for 2 personer.",
+            True,
+        ),
+        # Slovenian dot clock
+        (
+            "Imam rezervacijo ob 20.00 za 2 osebi.",
+            "I have a reservation at 8 pm for 2 people.",
+            True,
+        ),
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Imam rezervacijo ob 20.00 za 2 osebi.",
+            True,
+        ),
+        # Arabic duals and "one", with ASCII and Arabic punctuation attached
+        (
+            "There are 5 of us, including 2 children.",
+            "نحن 5 أشخاص، بيننا طفلان.",
+            True,
+        ),
+        (
+            "There are 5 of us, including 2 children.",
+            "نحن 5 أشخاص، بما في ذلك طفلين.",
+            True,
+        ),
+        (
+            "Is there a discount for 2 adults and 1 child?",
+            "هل يوجد خصم لشخصين بالغين وطفل واحد؟",
+            True,
+        ),
+        (
+            "I need a room for 2 people, please.",
+            "أحتاج إلى غرفة لشخصين، من فضلك.",
+            True,
+        ),
+        # Finnish allative, alone and on top of the bare 24-hour hour
+        ("I need a table for 2 people.", "Tarvitsen pöydän kahdelle.", True),
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Minulla on varaus kello 20 kahdelle hengelle.",
+            True,
+        ),
+        # Indonesian ber- numerals
+        (
+            "There are 5 of us, including 2 children.",
+            "Kami berlima, termasuk 2 anak.",
+            True,
+        ),
+        (
+            "We are 4 people and we have 6 suitcases.",
+            "Kami berempat dan membawa 6 koper.",
+            True,
+        ),
+        # Persian ordinals
+        (
+            "I arrived on October 3 and I leave on October 9.",
+            "من سوم اکتبر رسیدم و نهم اکتبر می‌روم.",
+            True,
+        ),
+        # German / Italian number words
+        ("I need 3 tickets.", "Ich brauche drei Tickets.", True),
+        ("The flight takes 9 hours.", "Der Flug dauert neun Stunden.", True),
+        ("The flight takes 9 hours.", "Il volo dura nove ore.", True),
+        # Japanese / Korean per-unit idiom
+        (
+            "チケットは1人あたり12.50ユーロです。",
+            "The ticket is 12.50 euros per person.",
+            True,
+        ),
+        (
+            "표는 1인당 12.50유로입니다.",
+            "The ticket costs 12.50 euros per person.",
+            True,
+        ),
     ],
 )
 def test_digit_preservation(source, output, expected):
@@ -432,6 +514,320 @@ def test_digit_preservation_whole_hour_negatives(source, output):
     assert digit_preservation(source, output) is False
 
 
+@pytest.mark.parametrize(
+    "source,output",
+    [
+        # every number token gets a source that carries a different value
+        (
+            "There are 5 of us, including 3 children.",
+            "نحن 5 أشخاص، بيننا طفلان.",
+        ),
+        (
+            "There are 5 of us, including 3 children.",
+            "نحن 5 أشخاص، بما في ذلك طفلين.",
+        ),
+        (
+            "How much is the airport shuttle for 3 people?",
+            "كم تكلفة حافلة المطار لشخصين؟",
+        ),
+        (
+            "Is there a discount for 2 adults and 2 children?",
+            "هل يوجد خصم لشخصين بالغين وطفل واحد؟",
+        ),
+        ("I need a table for 3 people.", "Tarvitsen pöydän kahdelle."),
+        (
+            "I have a reservation at 8 pm for 3 people.",
+            "Minulla on varaus kello 20 kahdelle hengelle.",
+        ),
+        ("There are 5 of us.", "Kami berempat."),
+        ("There are 4 of us.", "Kami berlima."),
+        ("I arrive on October 3.", "من چهارم اکتبر می‌رسم."),
+        ("I arrive on October 3.", "من نهم اکتبر می‌رسم."),
+        ("I arrive on October 9.", "من سوم اکتبر می‌رسم."),
+        ("I need 4 tickets.", "Ich brauche drei Tickets."),
+        ("The flight takes 8 hours.", "Der Flug dauert neun Stunden."),
+        ("The flight takes 8 hours.", "Il volo dura nove ore."),
+    ],
+)
+def test_digit_preservation_number_word_corruption(source: str, output: str) -> None:
+    assert digit_preservation(source, output) is False
+
+
+# One sentence per bare 24-hour surface of the time-04 references.
+_MARKER_CLOCKS = [
+    "Концертът започва в {hour} часа.",
+    "Koncerten begynder klokken {hour}.",
+    "Das Konzert beginnt um {hour} Uhr.",
+    "Kontsert algab kell {hour} õhtul.",
+    "Konsertti alkaa kello {hour}.",
+    "Le concert commence à {hour} h.",
+    "O concerto começa às {hour}h.",
+    "Koncert počinje u {hour} sati.",
+    "Il concerto inizia alle {hour}.",
+    "Konserten börjar klockan {hour}.",
+    "Koncert se začne ob {hour}.00.",
+]
+
+
+@pytest.mark.parametrize("sentence", _MARKER_CLOCKS)
+def test_digit_preservation_marker_clock_is_24_hour_exact(sentence: str) -> None:
+    english = "The concert starts at 8 pm."
+    localized = sentence.format(hour=20)
+    assert digit_preservation(localized, english) is True
+    assert digit_preservation(english, localized) is True
+
+    # Changed hour, then changed meridiem, in both directions.
+    wrong_hour = sentence.format(hour=21)
+    assert digit_preservation(wrong_hour, english) is False
+    assert digit_preservation(english, wrong_hour) is False
+    wrong_meridiem = "The concert starts at 8 am."
+    assert digit_preservation(localized, wrong_meridiem) is False
+    assert digit_preservation(wrong_meridiem, localized) is False
+
+
+@pytest.mark.parametrize(
+    "source,output",
+    [
+        # dot minutes behind a prefix marker
+        ("Koncert se začne ob 20.30.", "The concert starts at 8:30 pm."),
+        ("The concert starts at 8:30 p.m.", "Koncert se začne ob 20.30."),
+        # midnight: 12 am is hour 0
+        ("Der Zug fährt um 0 Uhr ab.", "The train leaves at 12 am."),
+        ("The train leaves at 12 am.", "Der Zug fährt um 0 Uhr ab."),
+        # dotted meridiem next to an unrelated number
+        (
+            "The concert starts at 8 p.m. in hall 3.",
+            "Das Konzert beginnt um 20 Uhr in Saal 3.",
+        ),
+        # English word-clocks carry an explicit meridiem too
+        (
+            "Das Konzert beginnt um 20 Uhr.",
+            "The concert starts at eight in the evening.",
+        ),
+        (
+            "Das Konzert beginnt um 15 Uhr.",
+            "The concert starts at 3 in the afternoon.",
+        ),
+        # colon clocks match first, leftover clocks pair one-for-one
+        (
+            "Breakfast is at 6:30 and dinner is at 8 pm.",
+            "Frühstück gibt es um 6:30 Uhr und Abendessen um 20 Uhr.",
+        ),
+        (
+            "The bar is open from 8 pm to 10 pm.",
+            "Die Bar ist von 20 Uhr bis 22 Uhr offen.",
+        ),
+        # same-digit surfaces keep passing as plain runs
+        ("Das Konzert beginnt um 20 Uhr.", "The concert starts at 20:00."),
+        ("Let traje 9 sati.", "The flight takes 9 hours."),
+        ("The bus leaves every 20 minutes.", "Der Bus fährt alle 20 Minuten."),
+        ("Le train part à 18 h 45.", "The train leaves at 18:45."),
+        ("Le musée ouvre à 10 h 00.", "The museum opens at 10:00."),
+        # A paired clock is removed by position, so it cannot cut another
+        # number ("2 pm" inside "12 pm").
+        (
+            "The pharmacy is closed from 12 pm to 2 pm.",
+            "La farmacia è chiusa dalle 12 alle 14.",
+        ),
+        (
+            "The pharmacy is closed from 12 pm to 2 pm.",
+            "Die Apotheke ist von 12 bis 14 Uhr geschlossen.",
+        ),
+    ],
+)
+def test_digit_preservation_marker_clock_equivalents(source: str, output: str) -> None:
+    assert digit_preservation(source, output) is True
+
+
+@pytest.mark.parametrize(
+    "source,output",
+    [
+        (
+            "Imam rezervacijo ob 20.00 za 2 osebi.",
+            "I have a reservation at 8 am for 2 people.",
+        ),
+        # changed minute, lost minute
+        ("Koncert se začne ob 20.30.", "The concert starts at 8:31 pm."),
+        ("Koncert se začne ob 20.30.", "The concert starts at 8 pm."),
+        # midnight is not noon
+        ("Der Zug fährt um 0 Uhr ab.", "The train leaves at 12 pm."),
+        (
+            "Das Konzert beginnt um 20 Uhr.",
+            "The concert starts at eight in the morning.",
+        ),
+        # two markers never pair: neither modulo 12 nor as durations
+        (
+            "Let traje 9 sati i 25 minuta.",
+            "The flight takes 21 h and 25 minutes.",
+        ),
+        ("Das Konzert beginnt um 20 Uhr.", "Il concerto inizia alle 8."),
+        # a clock without a meridiem never pairs with a marker
+        ("Das Konzert beginnt um 20 Uhr.", "The concert starts at 8:00."),
+        ("Das Konzert beginnt um 20 Uhr.", "The concert starts at 8 o'clock."),
+        ("Koncert počinje u 20 sati.", "コンサートは8時に始まります。"),
+        # one meridiem clock pairs once, in either direction
+        (
+            "Einlass ist um 20 Uhr und Beginn ist um 20 Uhr.",
+            "Entry and start are at 8 pm.",
+        ),
+        (
+            "Einlass ist um 20:00 und Beginn ist um 20 Uhr.",
+            "Entry and start are at 8 pm.",
+        ),
+        (
+            "Entry is at 8 pm and the start is at 8 pm.",
+            "Das Konzert beginnt um 20 Uhr.",
+        ),
+        (
+            "The bar is open from 8 pm to 10 pm.",
+            "Die Bar ist von 20 Uhr bis 23 Uhr offen.",
+        ),
+        # a paired clock does not excuse other changed, lost or added numbers
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Jeg har en reservation klokken 20 for 3 personer.",
+        ),
+        (
+            "Jeg har en reservation klokken 20 for 2 personer.",
+            "I have a reservation at 8 pm.",
+        ),
+        (
+            "I have a reservation at 8 pm for 2 people.",
+            "Jeg har en reservation klokken 20 for 2 personer og 3 børn.",
+        ),
+        # One written clock yields one marker, so it cannot pair twice.
+        (
+            "Entry is at 8 pm and the start is at 8 pm.",
+            "Koncert se začne ob 20h.",
+        ),
+        (
+            "Entry is at 8 pm and the start is at 8 pm.",
+            "Einlass ist alle 20 h.",
+        ),
+        # A paired clock is removed by position, so it cannot cut another
+        # number ("2 am" inside "12 am").
+        (
+            "The bar is open from 12 am to 2 am.",
+            "Il bar è aperto dalle 21 alle 2.",
+        ),
+    ],
+)
+def test_digit_preservation_marker_clock_corruption(source: str, output: str) -> None:
+    assert digit_preservation(source, output) is False
+
+
+@pytest.mark.parametrize(
+    "source,output",
+    [
+        # Dotted and comma prices. 0:50 is what 12.50 would become if it
+        # entered the modulo-12 clock space.
+        ("The ticket costs 12.50 euros.", "The ticket is valid until 0:50."),
+        ("Der Eintritt kostet 12,50 Euro.", "The ticket is valid until 0:50."),
+        ("Vstopnica stane 20.30 evra.", "The ticket is for 8:30 pm."),
+        ("Vstopnica stane 20,30 evra.", "The ticket is for 8:30 pm."),
+        # Digits of a longer clock are not a bare hour. The left-over part
+        # reappears in the output, so only a misread clock could pass.
+        ("Moj vlak odpelje ob 18:45.", "My train leaves at 6 pm from platform 45."),
+        ("Mit tog afgår klokken 18:45.", "My train leaves at 6 pm from platform 45."),
+        ("Das Museum öffnet um 10:00 Uhr.", "Museum 10 opens at 12 am."),
+        ("Der Film beginnt um 20.15 Uhr.", "The film starts at 3 pm in room 20."),
+        ("Le train part à 18 h 45.", "The train leaves at 6 pm from platform 45."),
+        (
+            "The concert starts at 6:08 pm.",
+            "Das Konzert in Saal 6 beginnt um 20 Uhr.",
+        ),
+        # markers are whole words
+        ("Das Konzert ist in Halle 20.", "The concert is at 8 pm."),
+        ("The trip takes 20 hours.", "The trip starts at 8 pm."),
+        # spaces around a colon still make a colon clock, not a bare hour
+        (
+            "Moj vlak odpelje ob 18 : 45.",
+            "My train leaves at 6 pm from platform 45.",
+        ),
+        ("Das Museum öffnet um 10 : 00 Uhr.", "Museum 10 opens at 12 am."),
+    ],
+)
+def test_digit_preservation_marker_clock_hygiene(source: str, output: str) -> None:
+    assert digit_preservation(source, output) is False
+
+
+@pytest.mark.parametrize(
+    "source,output,expected",
+    [
+        # each output phrase releases one source idiom, in any letter case
+        (
+            "大人は1人あたり12ユーロ、子供は1人あたり8ユーロです。",
+            "Adults pay 12 euros Per Person and children pay 8 euros per person.",
+            True,
+        ),
+        (
+            "大人は1人あたり12ユーロ、子供は1人あたり8ユーロです。",
+            "Adults pay 12 euros per person and children pay 8 euros.",
+            False,
+        ),
+        # only the idiom's own 1 is released
+        ("チケットは1人あたり1枚です。", "One ticket per person.", True),
+        ("チケットは1人あたり1枚です。", "Two tickets per person.", False),
+        (
+            "1人あたり12ユーロで、子供1人も同じです。",
+            "It is 12 euros per person and the same per person for children.",
+            False,
+        ),
+        ("子供1人は12ユーロです。", "Children pay 12 euros per person.", False),
+        # an unpaired idiom keeps its 1
+        (
+            "チケットは1人あたり12.50ユーロです。",
+            "The ticket is 12.50 euros for 2 people.",
+            False,
+        ),
+        (
+            "표는 1인당 12.50유로입니다.",
+            "The ticket is 12.50 euros for 2 people.",
+            False,
+        ),
+        # only the whole phrase counts, never a bare "per" or a longer word
+        (
+            "チケットは1人あたり12.50ユーロです。",
+            "Il biglietto costa 12.50 euro per 2 persone.",
+            False,
+        ),
+        (
+            "チケットは1人あたり12.50ユーロです。",
+            "The ticket is 12.50 euros per personal booking.",
+            False,
+        ),
+        # the price still has to survive
+        (
+            "チケットは1人あたり12.50ユーロです。",
+            "The ticket is 13.50 euros per person.",
+            False,
+        ),
+        (
+            "표는 1인당 12.50유로입니다.",
+            "The ticket costs 13.50 euros per person.",
+            False,
+        ),
+        # the tail of 11 is not the idiom (a stray 1 would hide the loss)
+        (
+            "11人あたり12.50ユーロです。",
+            "1 ticket is 12.50 euros per person.",
+            False,
+        ),
+        (
+            "11인당 12.50유로입니다.",
+            "1 ticket is 12.50 euros per person.",
+            False,
+        ),
+        # no source idiom: the phrase contributes no value
+        ("1 euro per person", "2 euros per person", False),
+    ],
+)
+def test_digit_preservation_per_person(
+    source: str, output: str, expected: bool
+) -> None:
+    assert digit_preservation(source, output) is expected
+
+
 # ---------------------------------------------------------------------------
 # Corpus loading / validation
 # ---------------------------------------------------------------------------
@@ -446,6 +842,21 @@ def test_packaged_corpora_are_valid():
         # filename and declared direction agree — a swapped corpus file is the
         # adversarial class in miniature.
         assert path.stem == f"{corpus['source_language']}-{corpus['target_language']}"
+
+
+def test_packaged_references_pass_digit_preservation() -> None:
+    # A vetted reference that fails against its own source is a checker gap,
+    # and would make the same failure on a scorecard unreadable.
+    corpus_dir = Path(__file__).parent.parent / "versta" / "probe" / "corpora"
+    paths = sorted(corpus_dir.glob("*.json"))
+    assert len(paths) == 63
+    failures = [
+        f"{path.stem} {entry['id']}"
+        for path in paths
+        for entry in load_corpus(path)["entries"]
+        if not digit_preservation(entry["source"], entry["reference"])
+    ]
+    assert not failures, "references failing the digit rule:\n" + "\n".join(failures)
 
 
 def test_corpus_rejects_missing_entries():
