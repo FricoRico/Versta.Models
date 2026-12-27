@@ -57,6 +57,8 @@ class GlyphMatteUNet(nn.Module):
     hardly needs more than d1.
 
     `weight_head`: "1x1" (shipped) or "3x3" (dilated stack, reference variant).
+    `dec1`: "block" (2-conv conv_block, shipped) or "single" (one 3x3 conv —
+    the full-res decoder stage is the most redundant block on 48-px strips).
     """
 
     def __init__(
@@ -64,10 +66,12 @@ class GlyphMatteUNet(nn.Module):
         base: int = 16,
         levels: int = 4,
         weight_head: str = "1x1",
+        dec1: str = "block",
     ):
         super().__init__()
         self.levels = levels
         self.weight_head_kind = weight_head
+        self.dec1_kind = dec1
 
         self.enc1 = conv_block(3, base)
         self.enc2 = conv_block(base, base * 2)
@@ -84,7 +88,15 @@ class GlyphMatteUNet(nn.Module):
         self.up2 = nn.ConvTranspose2d(base * 4, base * 2, 2, stride=2)
         self.dec2 = conv_block(base * 4, base * 2)
         self.up1 = nn.ConvTranspose2d(base * 2, base, 2, stride=2)
-        self.dec1 = conv_block(base * 2, base)
+        self.dec1 = (
+            conv_block(base * 2, base)
+            if dec1 == "block"
+            else nn.Sequential(
+                nn.Conv2d(base * 2, base, 3, padding=1),
+                nn.BatchNorm2d(base),
+                nn.ReLU(inplace=True),
+            )
+        )
 
         self.matte_head = nn.Conv2d(base, 1, 1)
         if weight_head == "1x1":

@@ -191,6 +191,7 @@ def save_ckpt(model: nn.Module, step: int, path: Path) -> None:
                 "base": getattr(raw, "_base", 16),
                 "levels": raw.levels,
                 "weight_head": raw.weight_head_kind,
+                "dec1": raw.dec1_kind,
             },
         },
         path,
@@ -220,7 +221,12 @@ def train_model(cfg: TrainDefaults, output_dir: Path, resume: Optional[Path]) ->
     )
     base, levels = (int(x) for x in cfg.size.split("x"))
 
-    model = GlyphMatteUNet(base=base, levels=levels, weight_head=cfg.weight_head)
+    model = GlyphMatteUNet(
+        base=base,
+        levels=levels,
+        weight_head=cfg.weight_head,
+        dec1="single" if cfg.dec1 == "single" else "block",
+    )
     model._base = base
     start_step = 0
     if resume:

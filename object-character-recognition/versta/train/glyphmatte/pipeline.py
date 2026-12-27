@@ -48,7 +48,12 @@ def stage_dataset(args: argparse.Namespace) -> Path:
 
 
 def stage_train(args: argparse.Namespace) -> None:
-    cfg = replace(TRAIN, steps=args.steps, device=args.device, seed=args.seed)
+    cfg = replace(
+        TRAIN,
+        steps=args.steps,
+        device=args.device,
+        seed=args.seed,
+    )
     train_model(cfg, Path(args.output_dir), args.resume)
 
 

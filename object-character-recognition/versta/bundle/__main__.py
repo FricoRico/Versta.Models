@@ -1,14 +1,12 @@
-import json
 import os
 
 from argparse import ArgumentParser
 from pathlib import Path
-from typing import List, TypedDict
+from typing import TypedDict
 
 from versta.export.definitions import PACK_NAME
-from versta.export.typing import Manifest
 
-from .bundle_tar import bundle_files, create_checksum, sha256_file
+from .bundle_tar import bundle_pack, create_checksum
 from .catalog import update_catalog
 
 
@@ -58,68 +56,31 @@ def parse_args():
     return parser.parse_args()
 
 
-def verify_pack(pack_dir: Path) -> List[Path]:
-    """
-    Verifies a pack directory against its manifest.json: every listed file
-    must exist with matching size and SHA256.
-
-    Args:
-        pack_dir (Path): The pack directory produced by the export module.
-
-    Returns:
-        List[Path]: All files to bundle (manifest plus every listed file).
-
-    Raises:
-        FileNotFoundError: If the manifest or a listed file is missing.
-        ValueError: If a listed file's size or SHA256 does not match.
-    """
-    manifest_path = pack_dir / "manifest.json"
-    if not manifest_path.exists():
-        raise FileNotFoundError(f"Manifest not found in {pack_dir}")
-
-    with open(manifest_path, "r") as f:
-        manifest: Manifest = json.load(f)
-
-    files = [manifest_path]
-    for entry in manifest["files"]:
-        file_path = pack_dir / entry["name"]
-        if not file_path.exists():
-            raise FileNotFoundError(f"Pack file missing: {file_path}")
-        size = file_path.stat().st_size
-        if size != entry["sizeBytes"]:
-            raise ValueError(
-                f"{entry['name']}: size mismatch (actual {size}, manifest {entry['sizeBytes']})"
-            )
-        digest = sha256_file(file_path)
-        if digest != entry["sha256"]:
-            raise ValueError(f"{entry['name']}: sha256 mismatch")
-        files.append(file_path)
-
-    return files
-
-
 def main(
     unique_id: str,
     input_dir: Path,
     output_dir: Path,
 ) -> Output:
     """
-    Bundles a converted OCR pack into a single tarball file + checksum and
+    Bundles a converted OCR pack into a single tarball file + checksum,
+    embedding a bundle-level metadata.json (version / id / architecture /
+    base_model / modules / languages / per-folder root entries), and
     refreshes the checked-in models.json catalog entry.
 
     Args:
-        unique_id (str): Unique identifier for the model in the catalog.
+        unique_id (str): Unique identifier for the bundle in the catalog.
         input_dir (Path): Pack directory produced by the export module.
         output_dir (Path): Directory where the bundle and checksum are saved.
 
     Returns:
         Output: A dictionary containing the bundle tarball and checksum paths.
     """
-    files = verify_pack(input_dir)
-
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    bundle_file = bundle_files(files, output_dir / f"{unique_id}-bundle.tar.gz")
+    bundle_file = bundle_pack(
+        version,
+        unique_id,
+        input_dir,
+        output_dir / f"{unique_id}-bundle.tar.gz",
+    )
     checksum_file = create_checksum(bundle_file)
     print(f"Checksum written to {checksum_file}")
 
