@@ -1051,7 +1051,40 @@ def test_score_direction_clean_output(tmp_path):
     assert score["chrf"] == pytest.approx(100.0)
     assert score["direction_check"] == "pass"
     assert score["digit_preservation"]["passed"] == 40
+    assert score["digit_failures"] == []
     assert acceptance_of([score]) == "pass"
+
+
+def test_score_direction_records_digit_failure_evidence(tmp_path: Path) -> None:
+    corpus = load_corpus(_corpus(tmp_path))
+    output = _probe_output()
+    sentences = output["sentences"]
+    corrupted = "  Target `sentence` 3 – 99。\n"
+    sentences[3]["target"] = corrupted
+    sentences[7]["target"] = ""
+    # A translation failure is counted on its own, never as digit evidence.
+    sentences[9].update(ok=False, target="Target sentence 9 99.")
+
+    score = score_direction("en-es", corpus, output)
+
+    assert score["digit_failures"] == [
+        {"id": "t-3", "source": "Source sentence 3 12.", "output": corrupted},
+        {"id": "t-7", "source": "Source sentence 7 12.", "output": ""},
+    ]
+    # sweep-summary.json copies this object wholesale, so its shape is fixed.
+    assert score["digit_preservation"] == {
+        "passed": 37,
+        "total": 39,
+        "failing_ids": ["t-3", "t-7"],
+    }
+    assert score["translation_failures"] == 1
+
+
+def test_score_direction_load_failure_has_no_digit_evidence(tmp_path: Path) -> None:
+    corpus = load_corpus(_corpus(tmp_path))
+    score = score_direction("en-es", corpus, {"load_ok": False, "load_error": "boom"})
+    assert score["load_error"] == "boom"
+    assert "digit_failures" not in score
 
 
 def test_direction_floor_trips_on_garbage(tmp_path):

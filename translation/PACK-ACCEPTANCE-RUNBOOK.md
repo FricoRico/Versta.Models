@@ -74,8 +74,12 @@ itself a defect), re-packs + probes all of them on `ubuntu-24.04-arm`, runs
 the adversarial negative control, evaluates every card against bands +
 publish rules (`versta.probe.regress` → `output/sweep/defects.json`, schema
 `versta.pack-defects/1`), uploads the evidence artifact, and files/dedupes
-one GitHub issue per regressed slug (label `pack-acceptance`). Run it by
-hand any time via Actions → pack-sweep-weekly → Run workflow.
+one GitHub issue per regressed slug (label `pack-acceptance`). The filed
+issue includes the source and model output of every digit-failing probe in a
+code block; read those pairs from the issue (or the card's `digit_failures`
+in the artifact) before reproducing. Full text is always in
+`sweep/defects.json` in the artifact. Run it by hand any time via Actions →
+pack-sweep-weekly → Run workflow.
 
 The same-day device twin — the weekly pack-acceptance pass on the redroid
 device lab (Monday 08:15 UTC), its canonical endpoints, and lab
@@ -108,7 +112,7 @@ in dedicated commits; CI must never be "made green" by moving them.
 |---|---|---|---|
 | Load failure | card `load_ok=false` | gate check refuses; get the leanmt error, reproduce locally with the same pinned probe binary | on-device pair (Tomasz); leanmt contract → Elin Sørensen |
 | Direction mislabel (NEU-19) | `direction_check=fail`, chrF in the ~15–30 collapse band | treat as mirror of the adversarial control; inspect `base_model`/slug, re-export; never ship | on-device pair |
-| Digit loss (NEU-30) | `digit_preservation` < 100%, `failing_ids` list | reproduce the listed corpus ids; check localization maps before touching the model | on-device pair (digit-map work: NEU-135) |
+| Digit loss (NEU-30) | `digit_preservation` < 100%, `failing_ids` list | read the source/output pairs from the filed issue or the card's `digit_failures` first, then reproduce the listed corpus ids; check localization maps before touching the model | on-device pair (digit-map work: NEU-135) |
 | Golden-band regression | chrF below `chrf_min` with floor intact | real model/engine decay or corpus drift; compare the two cards field by field | on-device pair, with pipeline pair when engine-side |
 | Bundle/content drift | published-pin or catalog-md5 mismatch | registry/serving re-publish underneath us; escalate, **freeze publishes** until understood | on-device pair + Maya |
 | Corpus drift | card corpus ≠ bands corpus | deliberate corpus bump forgot its re-baseline; re-pin from a full sweep | on-device + pipeline pair (Nikhil) |

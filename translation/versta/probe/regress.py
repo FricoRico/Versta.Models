@@ -91,12 +91,26 @@ def evaluate_sweep(
         failures = check_card(card, bands)
         if failures:
             slug = card.get("slug") or card_path.stem
-            defects[slug] = _defect(
+            defect = _defect(
                 slug,
                 card_path.name,
                 (card.get("bundle") or {}).get("sha256"),
                 failures,
             )
+            evidence: List[Dict[str, str]] = []
+            for direction in card.get("directions") or []:
+                key = direction.get("direction", "")
+                for item in direction.get("digit_failures") or []:
+                    evidence.append(
+                        {
+                            "direction": key,
+                            "id": item.get("id", ""),
+                            "source": item.get("source", ""),
+                            "output": item.get("output", ""),
+                        }
+                    )
+            defect["digit_failures"] = evidence
+            defects[slug] = defect
 
     if sweep_summary_path is not None:
         with open(sweep_summary_path, "r", encoding="utf-8") as handle:

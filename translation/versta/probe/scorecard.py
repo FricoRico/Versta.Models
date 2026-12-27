@@ -34,6 +34,7 @@ from .install import InstalledBundle
 from .metrics import corpus_chrf, digit_preservation
 from .typing import (
     SCORECARD_SCHEMA,
+    DigitFailure,
     DigitPreservation,
     DirectionScore,
     Gates,
@@ -78,6 +79,7 @@ def score_direction(
     hypotheses: List[str] = []
     references: List[str] = []
     digit_fails: List[str] = []
+    digit_evidence: List[DigitFailure] = []
     for sentence in sentences:
         entry = source_by_id.get(sentence["source"])
         if entry is None or not sentence["ok"]:
@@ -86,6 +88,13 @@ def score_direction(
         references.append(entry["reference"])
         if not digit_preservation(sentence["source"], sentence["target"]):
             digit_fails.append(entry["id"])
+            digit_evidence.append(
+                DigitFailure(
+                    id=entry["id"],
+                    source=sentence["source"],
+                    output=sentence["target"],
+                )
+            )
 
     chrf = corpus_chrf(hypotheses, references) if hypotheses else 0.0
     floor = float(corpus["chrf_floor"])
@@ -103,6 +112,7 @@ def score_direction(
             total=len(hypotheses),
             failing_ids=digit_fails,
         ),
+        digit_failures=digit_evidence,
         latency_ms=output["latency"],
         rss_peak_kib=output["rss_peak_kib"],
         sentences=len(sentences),

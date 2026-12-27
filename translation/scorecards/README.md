@@ -34,6 +34,11 @@ one artifact — the epic thread's defect census is counted from it.
 - `directions[]` — per direction: load verdict and timing, `chrf` vs the
   corpus-carried `chrf_floor` (`direction_check`), value-level digit
   preservation, p50/p95 latency, peak RSS, sentence/failure counts.
+  `digit_preservation` keeps the counts and `failing_ids`; its sibling
+  `digit_failures[]` lists one `{id, source, output}` entry per digit-failing
+  sentence, with the source and model output verbatim (output may be empty).
+  It is additive and omitted on load failures; cards generated before the
+  field simply lack it.
 - `gates` — which measurements gate this card's `acceptance` (v1 gates: `load`
   + `direction_chrf_floor`; digit preservation and latency/RSS are always
   measured and published). The **publish gate** (NEU-60,
