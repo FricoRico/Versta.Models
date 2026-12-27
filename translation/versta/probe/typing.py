@@ -85,6 +85,14 @@ class DigitPreservation(TypedDict):
     failing_ids: List[str]
 
 
+class DigitFailure(TypedDict):
+    """One probe sentence that failed digit preservation, with its evidence."""
+
+    id: str
+    source: str
+    output: str
+
+
 class DirectionScore(TypedDict, total=False):
     """Per-direction measurement inside a scorecard."""
 
@@ -97,6 +105,7 @@ class DirectionScore(TypedDict, total=False):
     chrf_floor: float
     direction_check: str  # "pass" | "fail"
     digit_preservation: DigitPreservation
+    digit_failures: List[DigitFailure]
     latency_ms: ProbeLatency
     rss_peak_kib: int
     sentences: int

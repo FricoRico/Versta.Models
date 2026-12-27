@@ -228,9 +228,83 @@ jobs:
           if not census_path.is_file():
               print('no defect census (sweep failed before evaluation); skipping filing')
               raise SystemExit(0)
-          census = json.load(open(census_path))
+          census = json.load(open(census_path, encoding='utf-8'))
           repo = os.environ['REPO']
           run_url = os.environ['RUN_URL']
+
+          # Clipping applies only to the issue body; defects.json keeps the
+          # full, unclipped text. Bytes bound both GitHub's 65,536-character
+          # body limit and Linux's 128 KiB single-argument limit.
+          FAILURE_BUDGET = 20_000
+          TEXT_LIMIT = 1_000
+          EVIDENCE_BUDGET = 30_000
+
+          def clip(text: str, limit: int) -> str:
+              data = text.encode('utf-8')
+              if len(data) <= limit:
+                  return text
+              return data[:limit].decode('utf-8', 'ignore')
+
+          def render(text: str) -> str:
+              # JSON escaping neutralises newlines and NUL; the escaped
+              # backtick replacement keeps model output from closing the
+              # fence or firing @mentions.
+              return json.dumps(text, ensure_ascii=False).replace('`', '\\u0060')
+
+          def render_text(text: str) -> str:
+              # A clipped text is marked outside its JSON quotes so a cut
+              # cannot look like a complete (digit-corrupted) output.
+              clipped = clip(text, TEXT_LIMIT)
+              rendered = render(clipped)
+              if clipped != text:
+                  rendered += ' …[truncated]'
+              return rendered
+
+          def failure_lines(defect: dict) -> str:
+              lines = "\n".join(f"- {failure}" for failure in defect['failures'])
+              clipped = clip(lines, FAILURE_BUDGET)
+              if clipped != lines:
+                  clipped += (
+                      "\n- (failure list truncated; full text is in sweep/defects.json)"
+                  )
+              return clipped
+
+          def evidence_section(defect: dict) -> str:
+              entries = defect.get('digit_failures') or []
+              if not entries:
+                  return ""
+              header = (
+                  "Failing probe outputs "
+                  "(full text is in sweep/defects.json):\n\n```\n"
+              )
+              footer = "\n```"
+              used = len(header.encode('utf-8')) + len(footer.encode('utf-8'))
+              chunks = []
+              shown = 0
+              for entry in entries:
+                  source = render_text(str(entry.get('source', '')))
+                  output = render_text(str(entry.get('output', '')))
+                  chunk = (
+                      f"{entry.get('direction', '')} {entry.get('id', '')}\n"
+                      f"  source: {source}\n"
+                      f"  output: {output}\n"
+                  )
+                  size = len(chunk.encode('utf-8'))
+                  # Keep room for the omitted-count note below the fence.
+                  if used + size > EVIDENCE_BUDGET - 300:
+                      break
+                  chunks.append(chunk)
+                  used += size
+                  shown += 1
+              omitted = len(entries) - shown
+              block = header + "".join(chunks)
+              if omitted:
+                  block += (
+                      f"{omitted} more entries omitted; "
+                      "full text is in sweep/defects.json\n"
+                  )
+              block += footer
+              return "\n\n" + block
 
           def gh(*args: str) -> subprocess.CompletedProcess:
               result = subprocess.run(
@@ -250,10 +324,12 @@ jobs:
               body = (
                   "Weekly pack acceptance sweep found this bundle regressed "
                   "against the pinned golden bands / publish rules.\n\n"
-                  + "\n".join(f"- {failure}" for failure in defect['failures'])
+                  + failure_lines(defect)
+                  + evidence_section(defect)
                   + f"\n\nScorecard: `{defect.get('card') or 'not emitted'}`"
                   + f"\nBundle sha256: `{defect.get('bundle_sha256') or 'n/a'}`"
-                  + f"\nSweep evidence: {run_url} (artifact weekly-pack-sweep)"
+                  + f"\nSweep evidence: {run_url} "
+                  "(artifact weekly-pack-sweep; full text is in sweep/defects.json)"
                   + "\n\nTriage per translation/PACK-ACCEPTANCE-RUNBOOK.md — failure taxonomy."
               )
               if open_issues:
