@@ -86,8 +86,8 @@ corrupt or stale corpus never silently feeds an eval.
    archive timestamp).
 3. Publish the artifact: upload `output/corpora/flores200-dev-r2.tar.gz` to
    `models.versta.app/evals/corpora/` (object-storage access required — the
-   model-bundle deploy workflow publishes only translation bundles; corpus
-   uploads stay manual) and attach both the artifact and its `.sha256` to a
+   model-bundle deploy workflow publishes only translation and
+   speech-recognition bundles; corpus uploads stay manual) and attach both the artifact and its `.sha256` to a
    GitHub release tagged `evals-corpora-flores200-dev-r2` as the access-free
    mirror. That release tag also triggers the `deploy` workflow; it will fail
    its `vX.Y.Z` version check, which is expected and has no effect.

@@ -16,6 +16,7 @@ def generate_metadata(
     model_filename: str,
     vad_filename: str,
     languages: List[str] = None,
+    version: str = VERSION,
 ) -> Path:
     """
     Generates the per-model metadata.json describing a whisper.cpp (ggml) model, in the
@@ -29,6 +30,8 @@ def generate_metadata(
         vad_filename (str): Downloaded Silero-VAD model filename.
         languages (List[str]): Supported language codes. Defaults to the full Whisper
             set, or ``["en"]`` for English-only (".en") model variants.
+        version (str): Version stamped into the metadata. Defaults to the module
+            ``version.txt`` value; the deploy batch injects the release tag.
 
     Returns:
         Path: The path to the written metadata file.
@@ -38,7 +41,7 @@ def generate_metadata(
 
     metadata = {
         "id": model_type,
-        "version": VERSION,
+        "version": version,
         "base_model": repo_id,
         "languages": languages,
         "architectures": ["Whisper"],

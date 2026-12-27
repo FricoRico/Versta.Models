@@ -10,6 +10,7 @@ def generate_bundle_metadata(
     model_metadata: dict,
     output_dir: Path,
     directory: str,
+    version: str = VERSION,
 ) -> Path:
     """
     Generates the bundle-level metadata.json following the SpeechRecognitionBundleMetadata
@@ -24,6 +25,8 @@ def generate_bundle_metadata(
         output_dir (Path): Directory where the bundle metadata file will be written.
         directory (str): Subdirectory (within the bundle) holding the model files and its
             per-model metadata, e.g. the model type (e.g. "base-q8_0").
+        version (str): Version stamped into the bundle metadata. Defaults to the module
+            ``version.txt`` value; the deploy batch injects the release tag.
 
     Returns:
         Path: The path to the written bundle metadata file.
@@ -32,7 +35,7 @@ def generate_bundle_metadata(
 
     bundle_metadata = {
         "id": id,
-        "version": VERSION,
+        "version": version,
         "languages": languages,
         "modules": ["recognition"],
         "metadata": [

@@ -83,10 +83,11 @@ jobs:
       - run: uv run mypy
 
   # Unit tests: `translation/` (plus offline smoke export against a mocked
-  # Mozilla registry) and `text-to-speech/` (Supertonic 3 pipeline: metadata
-  # contract, feed, bundle lint, ledger). Other modules are still verified by
-  # running their CLIs end-to-end (see the root AGENTS.md) until they get the
-  # same treatment.
+  # Mozilla registry), `text-to-speech/` (Supertonic 3 pipeline: metadata
+  # contract, feed, bundle lint, ledger) and `speech-recognition/` (batch
+  # export against a faked Hugging Face client). Other modules are still
+  # verified by running their CLIs end-to-end (see the root AGENTS.md) until
+  # they get the same treatment.
   test:
     name: test (${{ matrix.module }})
     runs-on: ubuntu-latest
@@ -94,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [translation, text-to-speech]
+        module: [translation, text-to-speech, speech-recognition]
     defaults:
       run:
         working-directory: ${{ matrix.module }}
@@ -106,7 +107,10 @@ jobs:
           enable-cache: true
 
       - run: uv sync
-      - run: uv run pytest -v
+      - if: matrix.module != 'speech-recognition'
+        run: uv run pytest -v
+      - if: matrix.module == 'speech-recognition'
+        run: uv run python -m unittest discover -s tests -v
       # NEU-60: the pinned golden bands must still derive from the committed
       # baseline scorecards — a stale pin is never "fixed up" by moving bands;
       # investigate, then re-pin deliberately (PACK-ACCEPTANCE-RUNBOOK.md).
