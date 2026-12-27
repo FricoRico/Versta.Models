@@ -118,9 +118,11 @@ def convert_to_mnn(mnnconvert: Path, onnx_path: Path, mnn_path: Path) -> Path:
         Path: The written MNN model path.
 
     Raises:
-        RuntimeError: If the conversion fails.
+        RuntimeError: If the conversion fails or does not write its output.
     """
     mnn_path.parent.mkdir(parents=True, exist_ok=True)
+    if mnn_path.exists():
+        mnn_path.unlink()
     result = subprocess.run(
         [
             str(mnnconvert),
@@ -144,4 +146,6 @@ def convert_to_mnn(mnnconvert: Path, onnx_path: Path, mnn_path: Path) -> Path:
         raise RuntimeError(
             f"MNNConvert failed for {onnx_path.name}:\n{result.stderr or result.stdout}"
         )
+    if not mnn_path.is_file():
+        raise RuntimeError(f"MNNConvert wrote no output for {onnx_path.name}")
     return mnn_path

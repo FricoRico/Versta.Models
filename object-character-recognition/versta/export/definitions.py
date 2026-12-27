@@ -35,8 +35,9 @@ V5_SCRIPT_STEMS = {
 }
 
 # Languages each recognition lane can read — Paddle-documented coverage,
-# restricted to ISO 639-1 (two-letter) codes. `models.json` is the sorted
-# union of this table, so lanes and catalog can never drift apart.
+# using the project's language codes (ISO 639-1, plus `zh_hant` for
+# Traditional Chinese). `models.json` is the sorted union of this table, so
+# lanes and catalog can never drift apart.
 SLOT_LANGUAGES = {
     # PP-OCRv6 latin (tiny): English + 46 Latin-script languages. Pali (pi)
     # is explicitly unsupported in v6 and covered by the v5 latin lane
@@ -91,7 +92,7 @@ SLOT_LANGUAGES = {
         "vi",
     ],
     # PP-OCRv6 cj (small): simplified + traditional Chinese, Japanese.
-    "cj": ["zh", "zt", "ja"],
+    "cj": ["zh", "zh_hant", "ja"],
     # PP-OCRv5 latin (mobile fallback): the v5 latin list; supplies pi, which
     # v6 dropped.
     "latin_v5": [
@@ -146,7 +147,7 @@ SLOT_LANGUAGES = {
     # PP-OCRv5 korean.
     "korean": ["ko", "en"],
     # PP-OCRv5 cyrillic (drops the Paddle-listed ISO 639-3-only languages:
-    # ady, kbd, av, dar, inh, lak, lez, tab, udm, bua, xal, tyv, sah, kaa).
+    # ady, kbd, dar, inh, lak, lez, tab, udm, bua, xal, tyv, sah, kaa).
     "cyrillic": [
         "ru",
         "uk",
@@ -165,6 +166,7 @@ SLOT_LANGUAGES = {
         "kv",
         "os",
         "ab",
+        "av",
         "mo",
         "en",
     ],

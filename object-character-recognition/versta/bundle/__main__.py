@@ -1,16 +1,13 @@
 import os
-import shutil
 
 from argparse import ArgumentParser
 from pathlib import Path
-from typing import List, Tuple, TypedDict
+from typing import TypedDict
 
 from versta.export.definitions import PACK_NAME
-from versta.export.typing import FolderMetadata
 
-from .bundle_tar import bundle_files, create_checksum
+from .bundle_tar import bundle_pack, create_checksum
 from .catalog import update_catalog
-from .metadata import generate_metadata, load_metadata
 
 
 class Output(TypedDict):
@@ -59,45 +56,6 @@ def parse_args():
     return parser.parse_args()
 
 
-def verify_pack(
-    pack_dir: Path, folders: List[Tuple[Path, FolderMetadata]]
-) -> List[Tuple[Path, str]]:
-    """
-    Verifies a pack directory against its folder metadata: every listed
-    inference and vocab file must exist next to its folder's metadata.json.
-    (Per-file sizes and checksums are not tracked; the tarball checksum covers
-    integrity end-to-end.)
-
-    Args:
-        pack_dir (Path): The pack directory produced by the export module.
-        folders (List[Tuple[Path, FolderMetadata]]): The parsed folder
-            metadata.
-
-    Returns:
-        List[Tuple[Path, str]]: (file path, archive name) pairs to bundle —
-        every folder's metadata.json plus all its files.
-
-    Raises:
-        FileNotFoundError: If a listed file is missing.
-    """
-    files: List[Tuple[Path, str]] = []
-    for folder, metadata in folders:
-        metadata_path = folder / "metadata.json"
-        files.append((metadata_path, metadata_path.relative_to(pack_dir).as_posix()))
-        for entry in metadata["files"]:
-            for name in [entry["inference"], entry.get("vocab")]:
-                if not name:
-                    continue
-                file_path = folder / name
-                if not file_path.exists():
-                    raise FileNotFoundError(f"Pack file missing: {file_path}")
-                arcname = file_path.relative_to(pack_dir).as_posix()
-                if (file_path, arcname) not in files:
-                    files.append((file_path, arcname))
-
-    return files
-
-
 def main(
     unique_id: str,
     input_dir: Path,
@@ -117,21 +75,12 @@ def main(
     Returns:
         Output: A dictionary containing the bundle tarball and checksum paths.
     """
-    folders = load_metadata(input_dir)
-    files = verify_pack(input_dir, folders)
-
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    work_dir = output_dir / f"{unique_id}-intermediates"
-    work_dir.mkdir(parents=True, exist_ok=True)
-    metadata_path = generate_metadata(version, unique_id, folders, work_dir)
-
-    bundle_file = bundle_files(
-        [*files, (metadata_path, "metadata.json")],
+    bundle_file = bundle_pack(
+        version,
+        unique_id,
+        input_dir,
         output_dir / f"{unique_id}-bundle.tar.gz",
     )
-    shutil.rmtree(work_dir)
-
     checksum_file = create_checksum(bundle_file)
     print(f"Checksum written to {checksum_file}")
 

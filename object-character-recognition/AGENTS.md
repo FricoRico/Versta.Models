@@ -26,7 +26,7 @@ Downloads the official upstream tars and converts them to MNN int8, producing th
 uv run python -m versta.export --output_dir ./output
 ```
 
-- Output lands in `<output_dir>/paddle-ocr-v6/`: one sub-folder per model — `PP-OCRv6_tiny_det/` (three detector variants: full, `half` — exact, shipped for live mode — and `quarter`, stills-only), `PP-OCRv6_tiny_rec/` (latin slot, 47 languages, no Japanese kana or Pali) and `PP-OCRv6_small_rec/` (cj slot, zh/zt/ja + Latin alphabet), eight PP-OCRv5 mobile fallback recognizers (`latin_v5` = Pali, korean, cyrillic, arabic, devanagari, tamil, telugu, thai), and `language_classification/`, `PP-LCNet_x0_25_textline_ori/`, `docaligner_lcnet050/`, `glyphmatte/`. Each folder owns its `metadata.json`, so `--models` re-runs only rewrite their folder.
+- Output lands in `<output_dir>/paddle-ocr-v6/`: one sub-folder per model — `PP-OCRv6_tiny_det/` (three detector variants: full, `half` — exact, shipped for live mode — and `quarter`, stills-only), `PP-OCRv6_tiny_rec/` (latin slot, 47 languages, no Japanese kana or Pali) and `PP-OCRv6_small_rec/` (cj slot, zh/zh_hant/ja + Latin alphabet), eight PP-OCRv5 mobile fallback recognizers (`latin_v5` = Pali, korean, cyrillic, arabic, devanagari, tamil, telugu, thai), and `language_classification/`, `PP-LCNet_x0_25_textline_ori/`, `docaligner_lcnet050/`, `glyphmatte/`. Each folder owns its `metadata.json`, so `--models` re-runs only rewrite their folder.
 - Pipeline per model: download tar → extract → `paddle2onnx` (opset 14 for PIR, opset 11 for PULC) → `MNNConvert -f ONNX --bizCode biz --weightQuantBits 8`. Detector variants fold the DBNet head deconvs into 1x1 convolutions (`export/fold_deconv.py`, ported from translator-rs, MIT).
 - `--models` restricts the run to specific tar stems; `--mnnconvert` points at a prebuilt converter binary (otherwise the vendored submodule is built on first use); `--keep_intermediates` keeps tars/extracted models/ONNX.
 
@@ -69,8 +69,8 @@ checked-in `models.json` catalog entry:
 uv run python -m versta.bundle
 ```
 
-- `--input_dir` defaults to `output/<PACK_NAME>` (the export pack); every metadata entry is verified (file exists) before bundling. Files are stored flat at the archive root along with a bundle-level `metadata.json` (`{version, id, architecture, base_model, metadata: [...]}`), mirroring the translation module.
-- Produces `<output_dir>/<unique_id>-bundle.tar.gz` + `.tar.sha256` and updates `models.json` in place: version (from `versta/version.txt`), tarball size, and `models.versta.app` bundle/checksum URLs. `id`, `name`, `architectures` and `languages` are preserved.
+- `--input_dir` defaults to `output/<PACK_NAME>` (the export pack); every metadata entry is verified (file exists) before bundling. Each model is archived in its own sub-folder; only the bundle-level `metadata.json` sits at the archive root (`{version, id, architecture, base_model, modules, languages, metadata: [...]}`, mirroring the translation module).
+- Produces `<output_dir>/<unique_id>-bundle.tar.gz` + `.tar.sha256` and updates `models.json` in place: version (from `versta/version.txt`), tarball size, and `models.versta.app` bundle/checksum URLs. `id`, `name` and `architectures` are preserved; `base_model` and `languages` are rebuilt from the pack (the sorted, deduplicated union of the recognition lanes).
 - Stdlib only; the legacy multi-input-dir metadata extraction (`metadata.py`/`language.py`) was removed with the ORT export.
 - The catalog is **single-generation**: the app bakes `models.json` at build time, so entry `size`/URLs must match what the models host actually serves, and the entry is repointed (both here and on the host) only when the app's supported bundle generation switches. Bundler runs never add, remove, or stamp entries.
 
@@ -84,7 +84,14 @@ uv run python -m versta.bundle
 
 ## Verification
 
-No test suite. Smoke-check export with a run restricted to a single model,
+Standalone `unittest` suite (bundle completeness/layout/languages and
+per-folder export metadata), run from this directory:
+
+```bash
+python3 -B -m unittest discover -s tests -v
+```
+
+Smoke-check export with a run restricted to a single model,
 e.g. `uv run python -m versta.export --models PP-OCRv6_tiny_det_infer`.
 
 `versta.export.check_docaligner` validates the DocAligner int8 MNN export

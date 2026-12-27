@@ -53,9 +53,6 @@ def stage_train(args: argparse.Namespace) -> None:
         steps=args.steps,
         device=args.device,
         seed=args.seed,
-        size=args.size,
-        dec1=args.dec1,
-        color_weight=args.color_weight,
     )
     train_model(cfg, Path(args.output_dir), args.resume)
 

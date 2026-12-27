@@ -81,6 +81,12 @@ def convert_model(
     folder = pack_dir / folder_name(spec)
     folder.mkdir(parents=True, exist_ok=True)
 
+    # Drop any previous metadata first: a failed re-run must not leave valid
+    # metadata beside a possibly half-written model.
+    stale_metadata = folder / "metadata.json"
+    if stale_metadata.exists():
+        stale_metadata.unlink()
+
     files: List[FolderFile] = []
 
     if spec["kind"] in ("aligner", "glyphmatte"):

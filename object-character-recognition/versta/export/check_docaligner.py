@@ -29,7 +29,10 @@ def parse_args() -> Namespace:
     parser.add_argument(
         "--mnn",
         type=Path,
-        default=Path("output") / "paddle-ocr-v6" / "docaligner_lcnet050_int8.mnn",
+        default=Path("output")
+        / "paddle-ocr-v6"
+        / "docaligner_lcnet050"
+        / "docaligner_lcnet050_int8.mnn",
         help="Path to the exported int8 MNN model.",
     )
     parser.add_argument(

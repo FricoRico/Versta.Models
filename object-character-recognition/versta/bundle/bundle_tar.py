@@ -1,7 +1,10 @@
 import tarfile
 from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import List
+
+from .metadata import generate_metadata, load_metadata, verify_pack
 
 
 def sha256_file(path: Path) -> str:
@@ -19,6 +22,39 @@ def sha256_file(path: Path) -> str:
         while chunk := f.read(1 << 20):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def bundle_pack(
+    version: str, unique_id: str, input_dir: Path, output_file: Path
+) -> Path:
+    """
+    Loads and verifies a converted OCR pack, writes the bundle-level
+    metadata.json in a temporary work directory, and archives every model
+    folder plus that metadata into a single .tar.gz file.
+
+    Args:
+        version (str): Bundle version stamp (from versta/version.txt).
+        unique_id (str): Bundle identifier (catalog id, e.g. "paddle-ocr").
+        input_dir (Path): Pack directory produced by the export module.
+        output_file (Path): Path for the output .tar.gz file.
+
+    Returns:
+        Path: The written archive path.
+
+    Raises:
+        FileNotFoundError: If the pack is incomplete or a listed file is
+            missing.
+    """
+    folders = load_metadata(input_dir)
+    files = verify_pack(input_dir, folders)
+
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory() as work_dir:
+        metadata_path = generate_metadata(version, unique_id, folders, Path(work_dir))
+        return bundle_files(
+            [*files, (metadata_path, "metadata.json")],
+            output_file,
+        )
 
 
 def bundle_files(files: List[tuple[Path, str]], output_file: Path) -> Path:
