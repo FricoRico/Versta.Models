@@ -15,7 +15,9 @@ feed entry → ledger append.
 uv sync
 git submodule update --init vendor/mnn   # MNN 3.6.1, provides MNNConvert
 
-# 1. Convert (fails closed on any upstream content drift)
+# 1. Convert (fails closed on any upstream content drift). The repository pin
+#    lives at UPSTREAM_REVISION in versta/sources.py; the deploy reads it and
+#    accepts no revision input.
 uv run python -m versta.convert --upstream_revision <commit-sha>
 
 # 2. Verify numerics vs the ONNX fp32 reference (seeded; int8 must gate-pass)
@@ -58,8 +60,54 @@ uv run python -m versta.feed --version v2.0.0 \
   report — append-only, atomic writes, same conventions as the
   versta.eval ledger.
 
+## Deploying to models.versta.app
+
+The `deploy` workflow (a pushed `vX.Y.Z` tag or a manual run from `main`)
+publishes the `supertonic3` bundle at that version through
+`.github/workflows/deploy-text-to-speech.yml`, alongside the other modules.
+There is no revision input: the keyless build reads `UPSTREAM_REVISION` from
+`versta/sources.py`, converts that pinned commit, and never reads a branch or
+tag name. Bump the revision and its passthrough hashes in one reviewed diff.
+
+The keyless `build` job (`ubuntu-24.04`) needs the MNN 3.6-series Python
+bindings that `versta.verify` imports; `pyproject.toml` declares them as
+`mnn>=3.6,<3.7; sys_platform == 'linux'`. The job imports the bindings,
+prints the version and refuses anything outside the vendored 3.6 series. If
+the wheel's executable stack needs the remedy OCR documents (clearing the
+X bit of `PT_GNU_STACK` on `_mnncengine*.so`, as
+`versta.train.glyphmatte.fix_mnn_execstack` does there), apply it in that
+build job only; if the bindings still cannot load, the deploy fails rather
+than skipping the numerics gate. Building from the `vendor/mnn` submodule
+remains the fallback.
+
+Every gate fails closed: passthrough sha256 checks, the numerics gate, bundle
+lint and the 120 MB cap. The build then merges `models.json` in a copy and
+passes the tarball, `.sha256` and catalog to a separate publish job. The
+publish job runs no checkout or build tooling, re-verifies the bytes with the
+shared `.github/scripts/publish-bundles.sh` (`flat` shape), uploads
+`text-to-speech/<version>/supertonic3-bundle.tar.gz` and its `.sha256` as
+`public-read`, and uploads `text-to-speech/models.json` last. Bundle metadata,
+the catalog entry version and the URL path all carry the tag version. A tag
+run never overwrites; a manual run may set `overwrite`.
+
+The deploy does not run `versta.record` and changes no file in the repository.
+It keeps `conversion-record.json` and `verification.json` as run artifacts
+(with an artifact name that includes the run attempt), so a later
+`versta.record` run needs those two files plus the published tarball.
+
+`overwrite` reaches this module too. Conditionally: if a manual `overwrite`
+run targets a version whose `text-to-speech/<version>/` prefix already exists,
+those files are replaced with freshly built bytes, whose sha256 would differ
+from any ledger entry recorded earlier for that version. A tag run never
+reaches that path.
+
 ## Tests
 
 ```bash
 uv run pytest tests/
 ```
+
+The MNN bindings (`mnn>=3.6,<3.7`) are declared only on Linux. Only
+`test_supertonic3_verify.py::test_real_mnn_bindings_match_the_vendored_series`
+imports them; it runs where they are declared and fails rather than skips when
+they are missing. The rest of the suite runs on any platform.

@@ -1,7 +1,9 @@
 """Bundle assembly, lint and reproducibility (NEU-68 / OpenRAIL obligations)."""
 
+import hashlib
 import json
 import os
+import sys
 import tarfile
 
 from pathlib import Path
@@ -10,6 +12,7 @@ import pytest
 
 from versta import sources
 from versta.bundle import build_bundle
+from versta.bundle.__main__ import main
 from versta.bundle.build_bundle import bundle, lint_bundle, write_tarball
 from versta.config import REQUIRED_BUNDLE_FILES
 from versta.metadata import build_bundle_metadata, write_metadata
@@ -168,3 +171,56 @@ def test_tarball_enforces_size_cap(tmp_path, monkeypatch):
     monkeypatch.setattr(build_bundle, "BUNDLE_SIZE_CAP_BYTES", 1024)
     with pytest.raises(RuntimeError, match="120 MB int8 cap"):
         write_tarball(staging, tmp_path / "out")
+
+
+def test_cli_stamps_the_injected_version_into_both_manifests(tmp_path, monkeypatch):
+    """The deploy passes the release tag, never the checked-in version.txt."""
+    output = tmp_path / "export"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "versta.bundle",
+            "--converted",
+            str(_fake_converted(tmp_path)),
+            "--output_dir",
+            str(output),
+            "--version",
+            "v9.9.9",
+        ],
+    )
+
+    main()
+
+    tarball = output / "supertonic3-bundle.tar.gz"
+    with tarfile.open(tarball) as tar:
+        versions = {
+            name: json.loads(tar.extractfile(name).read())["version"]
+            for name in ("metadata.json", "supertonic3/metadata.json")
+        }
+    assert versions == {
+        "metadata.json": "v9.9.9",
+        "supertonic3/metadata.json": "v9.9.9",
+    }
+    # The publish script accepts only a bare digest in the sidecar.
+    sidecar = output / "supertonic3-bundle.tar.sha256"
+    digest = hashlib.sha256(tarball.read_bytes()).hexdigest()
+    assert sidecar.read_text(encoding="utf-8").strip() == digest
+
+
+def test_bundle_with_lint_violations_is_never_produced(tmp_path, monkeypatch):
+    monkeypatch.setattr(build_bundle, "write_readme", lambda staging, record: None)
+
+    with pytest.raises(RuntimeError, match="bundle lint failed.*README.md"):
+        bundle(_fake_converted(tmp_path), tmp_path / "out", "v9.9.9")
+
+    assert list((tmp_path / "out").glob("*.tar.*")) == []
+
+
+def test_oversize_bundle_fails_the_build_without_a_checksum(tmp_path, monkeypatch):
+    monkeypatch.setattr(build_bundle, "BUNDLE_SIZE_CAP_BYTES", 1)
+
+    with pytest.raises(RuntimeError, match="120 MB int8 cap"):
+        bundle(_fake_converted(tmp_path), tmp_path / "out", "v9.9.9")
+
+    assert list((tmp_path / "out").glob("*.sha256")) == []

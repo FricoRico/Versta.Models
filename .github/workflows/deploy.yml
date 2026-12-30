@@ -1,7 +1,7 @@
 name: deploy
 
-# Translation and speech-recognition bundle deployment to the Scaleway bucket
-# behind models.versta.app.
+# Translation, speech-recognition and text-to-speech bundle deployment to the
+# Scaleway bucket behind models.versta.app.
 #
 # Starts only on a pushed tag (version = tag name) or a manual run. Branch
 # pushes and pull requests never start it. A pushed tag is not filtered by
@@ -9,12 +9,13 @@ name: deploy
 # would fail silently. The validate job rejects it visibly before any export.
 #
 # Each module's build job runs third-party code (uv, PyPI, the Versta.Leanmt
-# build, Hugging Face downloads) and its publish job receives the Scaleway
-# keys, so they are split across reusable workflow boundaries: only the
-# keyless builds touch external code. The validate job reads the keys solely
-# to check that they are present; the publish jobs, which run no checkout or
-# build tooling, fetch the shared .github/scripts/publish-bundles.sh at the
-# commit SHA and are the only ones that use the keys.
+# build, the vendored MNN build, Hugging Face downloads) and its publish job
+# receives the Scaleway keys, so they are split across reusable workflow
+# boundaries: only the keyless builds touch external code. The validate job
+# reads the keys solely to check that they are present; the publish jobs,
+# which run no checkout or build tooling, fetch the shared
+# .github/scripts/publish-bundles.sh at the commit SHA and are the only ones
+# that use the keys.
 on:
   push:
     tags:

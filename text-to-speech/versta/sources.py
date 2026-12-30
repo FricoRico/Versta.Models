@@ -1,17 +1,22 @@
 """
 Upstream source pins for `Supertone/supertonic-3`.
 
-Fail-fast rule: the pipeline never consumes a moving ref. The revision is a
-required CLI argument; every passthrough file is verified against the sha256
-below after download. The hashes were captured from the files validated
-byte-identical to upstream in the NEU-64 spike and are the contract for
-"ship verbatim, pinned" (2/6 design delta 3).
+Fail-fast rule: the pipeline never consumes a moving ref. ``UPSTREAM_REVISION``
+is the single repository pin consumed by the deploy; every passthrough file is
+verified against the sha256 below after download. The hashes were captured from
+the files validated byte-identical to upstream in the NEU-64 spike and are the
+contract for "ship verbatim, pinned" (2/6 design delta 3). Bump the revision and
+its passthrough hashes in one reviewed diff.
 """
 
 from typing import Dict, List
 
 
 UPSTREAM_REPO = "Supertone/supertonic-3"
+
+#: The full upstream commit sha the deploy converts. Never a branch or tag: a
+#: moving ref would change shipped bytes without a reviewed hash diff.
+UPSTREAM_REVISION = "3cadd1ee6394adea1bd021217a0e650ede09a323"
 
 #: Upstream files converted to MNN, per stage (paths inside the repo).
 ONNX_FILES: Dict[str, str] = {

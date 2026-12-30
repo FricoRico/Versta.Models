@@ -1,0 +1,218 @@
+name: deploy-text-to-speech
+
+# Reusable text-to-speech deployment: a keyless build job converts, gates and
+# bundles the pinned Supertonic 3 release and hands the exact bytes to a
+# separate publish job that never checks out, runs uv/Python or executes
+# anything from the artifact. The publish job fetches
+# .github/scripts/publish-bundles.sh at the commit SHA (no checkout) and runs
+# it against the artifact with the flat catalog shape, so the Scaleway keys
+# never share a runner with third-party build code. Called by
+# deploy-modules.yml.
+#
+# The upstream revision is the repository pin `UPSTREAM_REVISION` in
+# text-to-speech/versta/sources.py; this workflow accepts no revision input.
+# Every gate (passthrough hashes, numerics, bundle lint, 120 MB cap) fails
+# closed and there is no override path. The deploy never runs versta.record,
+# never commits anything back and never overwrites on a tag run.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Deployment version to publish, of the form vX.Y.Z."
+        required: true
+        type: string
+      overwrite:
+        description: "Allow replacing an existing text-to-speech/<version>/ prefix."
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      SCW_ACCESS_KEY:
+        required: true
+      SCW_SECRET_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Converts, verifies and bundles the repository-pinned upstream revision.
+  # This job never references SCW_* so third-party download/build code cannot
+  # read the keys.
+  build:
+    name: build text-to-speech bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Sync the module environment
+        working-directory: text-to-speech
+        run: uv sync
+
+      - name: Require the MNN 3.6-series bindings
+        working-directory: text-to-speech
+        run: |
+          uv run python - <<'PY'
+          from importlib.metadata import version
+
+          import MNN
+
+          from versta.config import MNN_RUN_CONFIG
+
+          bindings = version("MNN")
+          assert bindings.split(".")[:2] == ["3", "6"], (
+              f"MNN bindings {bindings} are not the vendored 3.6 series"
+          )
+          assert MNN.nn.create_runtime_manager((MNN_RUN_CONFIG,)) is not None
+          print(f"MNN bindings: {bindings}")
+          PY
+
+      - name: Check out the vendored MNN converter source
+        run: git submodule update --init text-to-speech/vendor/mnn
+
+      - name: Read the repository upstream pin
+        id: pin
+        working-directory: text-to-speech
+        run: |
+          revision="$(uv run python -c 'from versta.sources import UPSTREAM_REVISION; print(UPSTREAM_REVISION)')"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+      - name: Convert the pinned upstream revision
+        working-directory: text-to-speech
+        env:
+          REVISION: ${{ steps.pin.outputs.revision }}
+        run: |
+          set -o pipefail
+          mkdir -p output
+          uv run python -m versta.convert \
+            --upstream_revision "$REVISION" \
+            --output_dir output/supertonic3 \
+            --cache_dir .cache/supertonic3 2>&1 | tee output/convert.log
+
+      - name: Require the snapshot and the vendored converter
+        id: snapshot
+        working-directory: text-to-speech
+        run: |
+          snapshot="$(sed -n 's/^snapshot: //p' output/convert.log | tail -n 1)"
+          if [ -z "$snapshot" ] || [ ! -d "$snapshot" ]; then
+            echo "::error::convert did not report a usable snapshot directory"
+            exit 1
+          fi
+          if [ ! -x vendor/mnn/build-convert/MNNConvert ]; then
+            echo "::error::the vendored MNNConvert was not built at vendor/mnn/build-convert/MNNConvert"
+            exit 1
+          fi
+          echo "snapshot: $snapshot"
+          echo "snapshot=$snapshot" >> "$GITHUB_OUTPUT"
+
+      - name: Verify the numerics gate
+        working-directory: text-to-speech
+        env:
+          REVISION: ${{ steps.pin.outputs.revision }}
+          SNAPSHOT: ${{ steps.snapshot.outputs.snapshot }}
+        run: |
+          set -o pipefail
+          uv run python -m versta.verify \
+            --snapshot "$SNAPSHOT" \
+            --converted output/supertonic3 \
+            --upstream_revision "$REVISION" \
+            --output output/supertonic3/verification.json 2>&1 | tee output/verify.log
+
+      - name: Build the bundle
+        working-directory: text-to-speech
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          uv run python -m versta.bundle \
+            --converted output/supertonic3 \
+            --output_dir output/export \
+            --version "$VERSION"
+
+      - name: Merge the catalog copy
+        working-directory: text-to-speech
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          cp models.json output/export/models.json
+          uv run python -m versta.feed \
+            --feed output/export/models.json \
+            --version "$VERSION" \
+            --bundle output/export/supertonic3-bundle.tar.gz
+
+      # The verification record stays available even when an earlier step
+      # failed, so `versta.record` can be run afterwards. Default retention.
+      - name: Attach the conversion records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: text-to-speech-records-${{ env.VERSION }}-${{ github.run_attempt }}
+          if-no-files-found: warn
+          path: |
+            text-to-speech/output/supertonic3/conversion-record.json
+            text-to-speech/output/supertonic3/verification.json
+
+      # Only attaches after every gate passed; the publish job uploads exactly
+      # these bytes and never re-packs.
+      - name: Attach the bundle for publishing
+        uses: actions/upload-artifact@v4
+        with:
+          name: text-to-speech-bundles-${{ env.VERSION }}
+          overwrite: true
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            text-to-speech/output/export/supertonic3-bundle.tar.gz
+            text-to-speech/output/export/supertonic3-bundle.tar.sha256
+            text-to-speech/output/export/models.json
+
+  # No checkout, no uv, no Python, and nothing from the artifact is executed.
+  # It only re-verifies the bytes and uploads them, so the Scaleway keys never
+  # share a runner with third-party build code.
+  publish:
+    name: publish text-to-speech (no build tooling)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}
+      OVERWRITE: ${{ inputs.overwrite }}
+    steps:
+      - name: Download the freshly built bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: text-to-speech-bundles-${{ env.VERSION }}
+          path: text-to-speech/output/export
+
+      - name: Fetch the shared publish script
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api \
+            -H "Accept: application/vnd.github.raw" \
+            "repos/${{ github.repository }}/contents/.github/scripts/publish-bundles.sh?ref=${{ github.sha }}" \
+            > "$RUNNER_TEMP/publish-bundles.sh"
+
+      - name: Publish the bundle and catalog
+        env:
+          SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+          SCW_BUCKET: ${{ vars.SCW_BUCKET }}
+          SCW_REGION: ${{ vars.SCW_REGION }}
+        run: |
+          bash "$RUNNER_TEMP/publish-bundles.sh" \
+            text-to-speech \
+            text-to-speech/output/export/models.json \
+            text-to-speech/output/export \
+            flat

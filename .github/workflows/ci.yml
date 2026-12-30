@@ -90,12 +90,20 @@ jobs:
   # they get the same treatment.
   test:
     name: test (${{ matrix.module }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        module: [translation, text-to-speech, speech-recognition]
+        include:
+          - module: translation
+            os: ubuntu-latest
+          # The module declares the MNN bindings only on Linux; run this leg
+          # on the deploy build job's image so it proves they import there.
+          - module: text-to-speech
+            os: ubuntu-24.04
+          - module: speech-recognition
+            os: ubuntu-latest
     defaults:
       run:
         working-directory: ${{ matrix.module }}
@@ -107,6 +115,24 @@ jobs:
           enable-cache: true
 
       - run: uv sync
+      # The numerics gate imports MNN; prove the bindings load and are the
+      # vendored 3.6 series before pytest. Never skipped or continue-on-error.
+      - if: matrix.module == 'text-to-speech'
+        run: |
+          uv run python - <<'PY'
+          from importlib.metadata import version
+
+          import MNN
+
+          from versta.config import MNN_RUN_CONFIG
+
+          bindings = version("MNN")
+          assert bindings.split(".")[:2] == ["3", "6"], (
+              f"MNN bindings {bindings} are not the vendored 3.6 series"
+          )
+          assert MNN.nn.create_runtime_manager((MNN_RUN_CONFIG,)) is not None
+          print(f"MNN bindings: {bindings}")
+          PY
       - if: matrix.module != 'speech-recognition'
         run: uv run pytest -v
       - if: matrix.module == 'speech-recognition'

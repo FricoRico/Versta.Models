@@ -553,6 +553,66 @@ class PublishBundlesTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 self.assertEqual(workspace.uploads()[-1][0], workspace.catalog_target)
 
+    def test_text_to_speech_export_follows_the_same_contract(self) -> None:
+        module = "text-to-speech"
+        export = f"{module}/output/export"
+        arguments = [module, f"{export}/models.json", export, "flat"]
+        prefix = f"s3://{BUCKET}/{module}/{VERSION_UNDER_TEST}/"
+
+        def prepare() -> Tuple[Workspace, List[Tuple[str, str]]]:
+            """A single-bundle export next to the fake AWS, and its uploads."""
+            workspace = self._workspace(FLAT)
+            export_dir = workspace.root / export
+            export_dir.mkdir(parents=True)
+            bundle = export_dir / "supertonic3-bundle.tar.gz"
+            bundle.write_bytes(b"archive bytes of supertonic3")
+            sidecar = export_dir / "supertonic3-bundle.tar.sha256"
+            sidecar.write_text(sha256(bundle), encoding="utf-8")
+
+            # The checked-in catalog, so its real shape has to be accepted.
+            checked_in = SCRIPT.parents[2] / module / "models.json"
+            (entry,) = json.loads(checked_in.read_text(encoding="utf-8"))
+            base = f"https://models.versta.app/{module}/{VERSION_UNDER_TEST}/"
+            entry["version"] = VERSION_UNDER_TEST
+            entry["size"] = bundle.stat().st_size
+            entry["bundle"] = base + bundle.name
+            entry["checksum"] = base + sidecar.name
+            catalog = export_dir / "models.json"
+            catalog.write_text(json.dumps([entry]), encoding="utf-8")
+            return workspace, [
+                (prefix + bundle.name, sha256(bundle)),
+                (prefix + sidecar.name, sha256(sidecar)),
+                (f"s3://{BUCKET}/{module}/models.json", sha256(catalog)),
+            ]
+
+        for overwrite, key_count in (("false", "0"), ("true", "1")):
+            with self.subTest(overwrite=overwrite, key_count=key_count):
+                workspace, expected = prepare()
+                result = workspace.run(
+                    arguments, overwrite=overwrite, key_count=key_count
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(workspace.uploads(), expected)
+                listing, *copies = workspace.calls()
+                self.assertEqual(
+                    listing["options"]["--prefix"], f"{module}/{VERSION_UNDER_TEST}/"
+                )
+                for call in copies:
+                    self.assertEqual(call["options"]["--acl"], "public-read")
+
+        with self.subTest("existing prefix without overwrite"):
+            workspace, _ = prepare()
+            result = workspace.run(arguments, key_count="1")
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertEqual(workspace.uploads(), [])
+
+        for failing in range(2):
+            with self.subTest("failed file upload", failing=failing):
+                workspace, expected = prepare()
+                result = workspace.run(arguments, fail_on=expected[failing][0])
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertEqual(workspace.uploads(), expected[: failing + 1])
+
 
 if __name__ == "__main__":
     unittest.main()

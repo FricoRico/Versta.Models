@@ -46,3 +46,13 @@ jobs:
     secrets:
       SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
       SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+
+  text-to-speech:
+    name: text to speech
+    uses: ./.github/workflows/deploy-text-to-speech.yml
+    with:
+      version: ${{ inputs.version }}
+      overwrite: ${{ inputs.overwrite }}
+    secrets:
+      SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+      SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
