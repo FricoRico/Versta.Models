@@ -23,7 +23,9 @@ Tools (each run as ``python -m versta.<tool> <args>``):
 - ``feed`` — generate/merge the `supertonic3` entry of `models.json`
   (62 voice rows, canonical order pinned by the app-side feed test).
 
-Every run appends to the checked-in conversion ledger under
+Every run of ``record`` appends to the checked-in conversion ledger under
 ``evals/ledger/supertonic3.json`` (schema ``versta.tts-conversion-ledger/1``),
-following the append-only/atomic conventions of the versta.eval ledger.
+following the append-only/atomic conventions of the versta.eval ledger. The
+deploy pipeline stops after ``feed`` and does not run ``record`` or commit
+anything back.
 """

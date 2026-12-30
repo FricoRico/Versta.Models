@@ -278,6 +278,7 @@ def convert_all(
     """
     binary = resolve_mnnconvert(mnnconvert)
     snapshot = download_upstream(revision, cache_dir)
+    print(f"snapshot: {snapshot}")
     upstream = UpstreamRecord(repo=UPSTREAM_REPO, revision=revision)
     toolchain = ToolchainRecord(
         mnn_commit=mnn_commit(), mnn_tag=MNN_TAG, python=platform.python_version()

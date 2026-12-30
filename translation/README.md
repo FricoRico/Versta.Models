@@ -78,17 +78,18 @@ run before anything is written.
 
 ## Deploying to models.versta.app
 
-`.github/workflows/deploy.yml` deploys the translation and speech-recognition
-bundles to the Scaleway bucket behind `https://models.versta.app`. It starts
-on any pushed tag (the tag name is the version) or a manual run; branch pushes
-and pull requests never start it. A tag or manual `version` that is not
-exactly `vX.Y.Z` fails the version check before the export instead of being
-silently skipped.
+`.github/workflows/deploy.yml` deploys the translation, speech-recognition
+and text-to-speech bundles to the Scaleway bucket behind
+`https://models.versta.app`. It starts on any pushed tag (the tag name is the
+version) or a manual run; branch pushes and pull requests never start it. A
+tag or manual `version` that is not exactly `vX.Y.Z` fails the version check
+before the export instead of being silently skipped.
 
-`.github/workflows/deploy-modules.yml` runs both module deploys in parallel.
-Each module publishes independently: a failing module turns the run red and
-leaves its own live catalog untouched without rolling back the others. Both
-share one deploy concurrency group and the same `overwrite` input.
+`.github/workflows/deploy-modules.yml` runs all three module deploys in
+parallel. Each module publishes independently: a failing module turns the run
+red and leaves its own live catalog untouched without rolling back the
+others. They share one deploy concurrency group and the same `overwrite`
+input.
 
 For translation, it exports with `versta.batch --skip_publish_gate`, probes
 every exported tarball in the same run (`versta.probe --expect pass`) and
@@ -105,6 +106,21 @@ version, publishes the tarballs and their `.sha256` files under
 `speech-recognition/<version>/`, and uploads
 `speech-recognition/models.json` last. The deployment version is stamped into
 each bundle's metadata, every catalog entry and the URL path segment.
+
+Text-to-speech deploys through
+`.github/workflows/deploy-text-to-speech.yml`. Its keyless `build` job runs on
+`ubuntu-24.04`, reads the single repository pin `UPSTREAM_REVISION` from
+`text-to-speech/versta/sources.py` (it accepts no revision input), converts
+that commit, and needs the MNN 3.6-series Python bindings the numerics gate
+imports (`mnn>=3.6,<3.7; sys_platform == 'linux'`; building the bindings
+from the `vendor/mnn` submodule remains the fallback). Passthrough hashes,
+the numerics gate, bundle lint and the 120 MB cap fail closed. The build job
+produces `text-to-speech/<version>/supertonic3-bundle.tar.gz` and its
+`.sha256`; a separate publish job uploads the bundle, the checksum and then
+`text-to-speech/models.json` through the shared `publish-bundles.sh`. The
+deploy does not run `versta.record` or change any repository file; the build
+job keeps `conversion-record.json` and `verification.json` as run artifacts
+for a later `versta.record`.
 
 The Scaleway keys never share a runner with third-party build code: the
 keyless `build` job in `.github/workflows/deploy-translation.yml` runs `uv`,
@@ -130,12 +146,19 @@ Prerequisites (repository settings, not code):
   the catalog as `public-read`; no manual visibility step is needed.
 - Manual runs must be dispatched from `main`.
 
-An existing `translation/<version>/` or `speech-recognition/<version>/` prefix
-is refused unless it is a manual run with `overwrite`; a tag run never
-overwrites. That prefix check runs in `publish`, late, so a publish-only
-re-run cannot skip it. Deploy runs share one concurrency group and never run
-in parallel. Missing `SCW_*` values, a listing error, a failed probe or a
-failed upload fails closed and leaves the live module catalog unchanged.
+An existing `translation/<version>/`, `speech-recognition/<version>/` or
+`text-to-speech/<version>/` prefix is refused unless it is a manual run with
+`overwrite`; a tag run never overwrites. That prefix check runs in `publish`,
+late, so a publish-only re-run cannot skip it. Deploy runs share one
+concurrency group and never run in parallel. Missing `SCW_*` values, a listing
+error, a failed probe or a failed upload fails closed and leaves the live
+module catalog unchanged.
+
+The single `overwrite` input reaches text-to-speech too. If a manual
+`overwrite` run targets a version whose `text-to-speech/<version>/` prefix
+already exists, those files are replaced with freshly built bytes, whose
+sha256 would differ from any ledger entry recorded earlier for that version.
+A tag run never takes that path.
 
 Accepted limitations (owner decisions, not fixed here):
 
