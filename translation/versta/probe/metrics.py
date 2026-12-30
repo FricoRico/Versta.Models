@@ -314,6 +314,29 @@ _MARKER_CLOCK = re.compile(
     r")",
     re.IGNORECASE,
 )
+# REF-17/WRK-18: French writes an hour-and-minute 24-hour clock as "H h MM"
+# ("23 h 30", "23h30", no-break-spaced variants). No other extractor above
+# recognizes that surface, so it enters the plain-run path and cannot be
+# compared as a clock. The hour stays 0-23 and the minutes are two digits; the
+# guards keep it off the tail of a longer number and off a following decimal
+# fraction. \s covers the no-break and narrow no-break spaces French
+# typography uses. The spaced-colon guard is deliberately not applied: the
+# colon in "Départ : 23 h 30" belongs to the sentence, not the clock. A clock
+# that carries its own 12-hour qualifier ("11 h 30 du soir", "3 h 15 de
+# l'après-midi", "2 h 15 p.m.", Portuguese "8h00 da noite") is not this
+# 24-hour surface: leave it to the plain-run path, which already preserves its
+# digits (WRK-18 F2).
+_FRENCH_CLOCK = re.compile(
+    r"(?<![\d.,:：])([01]?\d|2[0-3])\s*h\s*([0-5]\d)(?!\d|[.,]\d)"
+    r"(?!\s*(?:"
+    r"du\s+soir|du\s+matin|de\s+l['’]après-midi|"
+    r"da\s+noite|da\s+tarde|da\s+manhã|"
+    r"de\s+la\s+tarde|de\s+la\s+noche|de\s+la\s+mañana|"
+    r"de\s+la\s+tarda|del\s+matí|del\s+vespre|"
+    r"am|pm|a\.m\.|p\.m\."
+    r")(?!\w))",
+    re.IGNORECASE,
+)
 _SPACED_COLON_LEFT = re.compile(r"[:：]\s*$")
 # Explicit-meridiem clocks, the only surfaces a marker may pair with. They
 # convert to canonical 24 hours (12 am = 0, 12 pm = 12); the trailing lookahead
@@ -397,13 +420,24 @@ def _same_reservation(twelve_hour: str, twenty_four_hour: str) -> bool:
     return False
 
 
-def _normalize_number_surface(text: str) -> str:
-    """Replaces known number words (token-bounded) by their digit values."""
+def _normalize_number_surface(text: str, skip: Iterable[str] = ()) -> str:
+    """Replaces known number words (token-bounded) by their digit values.
+
+    Args:
+        text (str): text whose number words should become digits.
+        skip (Iterable[str]): lowered tokens to leave untouched, e.g. the
+            French articles "un"/"une" that are not counts.
+
+    Returns:
+        str: text with each recognizable number word replaced by its value.
+    """
+    skipped = set(skip)
     # Hyphenated compounds split first: "fifteen-minute" carries 15.
     tokens = text.replace("-", " ").split(" ")
     normalized = [
         str(_WORD_TO_NUMBER[token.lower().strip(",.;:!?؟،")])
         if token.lower().strip(",.;:!?؟،") in _WORD_TO_NUMBER
+        and token.lower().strip(",.;:!?؟،") not in skipped
         else token
         for token in tokens
     ]
@@ -623,6 +657,103 @@ def _meridiem_clocks(text: str) -> List[Tuple[int, int, Tuple[int, int]]]:
     return values
 
 
+def _french_clocks(text: str) -> List[Tuple[int, int, Tuple[int, int]]]:
+    """
+    Extracts French "H h MM" clocks as (start, end, (hour 0-23, minute)).
+
+    Args:
+        text (str): text to scan.
+
+    Returns:
+        List[Tuple[int, int, Tuple[int, int]]]: matched spans and canonical
+        24-hour values, in reading order.
+    """
+    return [
+        (match.start(), match.end(), (int(match.group(1)), int(match.group(2))))
+        for match in _FRENCH_CLOCK.finditer(text)
+    ]
+
+
+def _french_clock_fallback(french_side: str, other_side: str) -> bool:
+    """
+    Pairs French "H h MM" clocks with explicit am/pm clocks by 24h value.
+
+    Every French clock (there must be at least one) pairs one-for-one with an
+    explicit-meridiem clock of the same canonical 24-hour hour and minute
+    (12 am = 0, 12 pm = 12, no modulo-12); whole-hour markers may pair the same
+    way, while an unpaired marker stays a number. Leftover clocks are then
+    matched on the existing 12h-normalized path, and any am/pm clock still
+    unanswered fails. The remaining numbers must survive on both sides, so a
+    changed hour, minute or meridiem, a lost clock, a reused clock and a
+    changed, lost or added number still fail. The fallback runs only after the
+    ordinary rule has failed, so it can turn a failure into a pass but never
+    the reverse (WRK-30 owner decision).
+
+    Args:
+        french_side (str): side that may carry French "H h MM" clocks.
+        other_side (str): side that may carry explicit am/pm clocks.
+
+    Returns:
+        bool: True when every French clock pairs and the remaining numbers
+        survive on both sides.
+    """
+    french_clocks = _french_clocks(french_side)
+    if not french_clocks:
+        return False
+    meridiem_clocks = _meridiem_clocks(other_side)
+    if not meridiem_clocks:
+        return False
+
+    used_meridiem = [False] * len(meridiem_clocks)
+    paired_french: List[Tuple[int, int]] = []
+    paired_markers: List[Tuple[int, int]] = []
+    paired_other: List[Tuple[int, int]] = []
+    for french_start, french_end, french_value in french_clocks:
+        for index, (other_start, other_end, other_value) in enumerate(meridiem_clocks):
+            if not used_meridiem[index] and other_value == french_value:
+                used_meridiem[index] = True
+                paired_french.append((french_start, french_end))
+                paired_other.append((other_start, other_end))
+                break
+        else:
+            return False
+
+    french_without_clocks = _without_positions(
+        french_side, [(start, end) for start, end, _ in french_clocks]
+    )
+    for marker_start, marker_end, marker_value in _marker_clocks(french_without_clocks):
+        for index, (other_start, other_end, other_value) in enumerate(meridiem_clocks):
+            if not used_meridiem[index] and other_value == marker_value:
+                used_meridiem[index] = True
+                paired_markers.append((marker_start, marker_end))
+                paired_other.append((other_start, other_end))
+                break
+
+    french_rest = _without_positions(french_side, paired_french + paired_markers)
+    other_rest = _without_positions(other_side, paired_other)
+    remaining_french, remaining_other = _match_clock_values(
+        _clock_values(french_rest), _clock_values(other_rest)
+    )
+    french_rest = _without_matches(french_rest, remaining_french)
+    other_rest = _without_matches(other_rest, remaining_other)
+
+    if _meridiem_clocks(other_rest):
+        return False
+
+    french_numbers = Counter(
+        digit_runs(_normalize_number_surface(french_rest, skip=("un", "une")))
+    )
+    other_normalized = Counter(digit_runs(_normalize_number_surface(other_rest)))
+    if any(
+        count > other_normalized.get(run, 0) for run, count in french_numbers.items()
+    ):
+        return False
+    other_literal = Counter(digit_runs(other_rest))
+    if any(count > french_numbers.get(run, 0) for run, count in other_literal.items()):
+        return False
+    return True
+
+
 def _marker_clock_orientation(marker_side: str, other_side: str) -> bool:
     """
     Tries one orientation of the marker-clock fallback.
@@ -727,6 +858,21 @@ def digit_preservation(source: str, output: str) -> bool:
     multisets to be equal, so changed hours, minutes or meridiems, extra
     clocks and dotted prices still fail.
 
+    A French "H h MM" hour-and-minute 24-hour clock ("23 h 30", in either
+    orientation) likewise pairs an explicit-meridiem clock only when both give
+    the same canonical 24-hour hour and minute (12 am = 0, 12 pm = 12, no
+    modulo-12), each written clock pairing at most once. Every French clock
+    needs its own distinct partner and every am/pm clock must be answered,
+    while whole-hour markers may pair the same way and an unpaired marker
+    stays a number. Any remaining numbers must survive on both sides, so
+    changed hours, minutes or meridiems, a 12-hour clock without am/pm, ranges
+    with a changed end, reused clocks and changed, lost or added numbers still
+    fail. This fallback runs only after the ordinary rule failed, so it can
+    add a pass but never remove one (WRK-30 owner decision), and a clock
+    carrying its own 12-hour qualifier ("11 h 30 du soir", "2 h 15 p.m.",
+    Portuguese "8h00 da noite") is not this surface, so the digits of those
+    forms still compare as plain runs.
+
     Args:
         source (str): probe source sentence.
         output (str): engine output for that sentence.
@@ -772,6 +918,8 @@ def digit_preservation(source: str, output: str) -> bool:
                 _same_reservation(source, output)
                 or _same_reservation(output, source)
                 or _marker_clock_fallback(source, output)
+                or _french_clock_fallback(source, output)
+                or _french_clock_fallback(output, source)
             )
         output_runs[run] -= 1
     return True
