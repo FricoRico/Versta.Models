@@ -28,7 +28,7 @@ CATALOGS: Dict[str, str] = {
     NESTED: "translation/models.json",
 }
 STEMS: Dict[str, List[str]] = {
-    FLAT: ["whisper.small-bundle", "whisper.small-bundle-q4"],
+    FLAT: ["tinyasr.en-fa-bundle", "tinyasr.en-ru-uk-bundle"],
     NESTED: ["ar-en-bundle", "lv-en-bundle"],
 }
 
@@ -132,8 +132,8 @@ class Workspace:
         self.catalog: List[Any]
         if module == FLAT:
             self.catalog = [
-                self._entry(first, {"id": "small-q8_0", "name": "Whisper Small"}),
-                self._entry(second, {"id": "small-q4_k", "name": "Whisper Small Q4_K"}),
+                self._entry(first, {"id": "en-fa", "name": "TinyASR en-fa"}),
+                self._entry(second, {"id": "en-ru-uk", "name": "TinyASR en-ru-uk"}),
             ]
         else:
             self.catalog = [

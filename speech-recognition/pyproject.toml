@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "versta-speech-recognition"
 dynamic = ["version"]
-description = "Export and bundle whisper.cpp (ggml) speech recognition models for the Versta app"
+description = "Export and bundle TinyASR speech recognition models for the Versta app"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "huggingface_hub>=0.20",

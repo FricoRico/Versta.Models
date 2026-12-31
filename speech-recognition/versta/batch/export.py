@@ -110,8 +110,7 @@ def export_models(
         with tempfile.TemporaryDirectory(prefix=f"versta-{entry['id']}-") as temp:
             temp_dir = Path(temp)
             downloaded = download_model(
-                repo_id=entry["base_model"],
-                model_type=entry["id"],
+                model=entry["id"],
                 output_dir=temp_dir / "download",
                 version=version,
             )

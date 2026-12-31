@@ -382,11 +382,10 @@ golden-band results appear in the run summary and never block.
 Speech-recognition follows the same build/publish split under
 `speech-recognition/<version>/` via
 `.github/workflows/deploy-speech-recognition.yml`: the keyless build exports
-the catalog's four bundles (Whisper Small and Medium, each regular and Q4_K)
-with `versta.batch --version`, then the catalog
+every catalogued TinyASR model with `versta.batch --version`, then the catalog
 `speech-recognition/models.json` is uploaded last. The deployment version is
 stamped into each bundle's metadata, every catalog entry and the URL path
-segment, so all four publish at the tag version.
+segment, so every bundle publishes at the tag version.
 
 Text-to-speech follows the same split via
 `.github/workflows/deploy-text-to-speech.yml`. Its keyless `build` job runs on

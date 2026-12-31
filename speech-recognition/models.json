@@ -1,458 +1,612 @@
 [
   {
-    "id": "small-q8_0",
-    "name": "Whisper Small",
-    "base_model": "ggerganov/whisper.cpp",
+    "id": "am",
+    "name": "TinyASR am",
+    "base_model": "TelegramMessenger/TinyASR",
     "architectures": [
-      "Whisper"
+      "TinyASR"
     ],
-    "size": 248464541,
-    "version": "v1.0.0",
-    "bundle": "https://models.versta.app/speech-recognition/v1.0.0/whisper.small-bundle.tar.gz",
-    "checksum": "https://models.versta.app/speech-recognition/v1.0.0/whisper.small-bundle.tar.sha256",
+    "size": 38666984,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.am-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.am-bundle.tar.sha256",
     "languages": [
-      "af",
-      "am",
-      "ar",
-      "as",
-      "az",
-      "ba",
-      "be",
+      "am"
+    ]
+  },
+  {
+    "id": "ar",
+    "name": "TinyASR ar",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 33225041,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.ar-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.ar-bundle.tar.sha256",
+    "languages": [
+      "ar"
+    ]
+  },
+  {
+    "id": "be",
+    "name": "TinyASR be",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 38708786,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.be-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.be-bundle.tar.sha256",
+    "languages": [
+      "be"
+    ]
+  },
+  {
+    "id": "bg-sr-hr-bs-sl-mk",
+    "name": "TinyASR bg-sr-hr-bs-sl-mk",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 38729771,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.bg-sr-hr-bs-sl-mk-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.bg-sr-hr-bs-sl-mk-bundle.tar.sha256",
+    "languages": [
       "bg",
-      "bn",
-      "bo",
-      "br",
+      "sr",
+      "hr",
       "bs",
-      "ca",
-      "cs",
-      "cy",
-      "da",
-      "de",
-      "el",
+      "sl",
+      "mk"
+    ]
+  },
+  {
+    "id": "bn",
+    "name": "TinyASR bn",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 37771243,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.bn-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.bn-bundle.tar.sha256",
+    "languages": [
+      "bn"
+    ]
+  },
+  {
+    "id": "el",
+    "name": "TinyASR el",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 37781865,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.el-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.el-bundle.tar.sha256",
+    "languages": [
+      "el"
+    ]
+  },
+  {
+    "id": "en-es-it-pt",
+    "name": "TinyASR en-es-it-pt",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 34138702,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.en-es-it-pt-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.en-es-it-pt-bundle.tar.sha256",
+    "languages": [
       "en",
       "es",
-      "et",
-      "eu",
-      "fa",
-      "fi",
-      "fo",
-      "fr",
-      "gl",
-      "gu",
-      "ha",
-      "haw",
-      "he",
-      "hi",
-      "hr",
-      "ht",
-      "hu",
-      "hy",
-      "id",
-      "is",
       "it",
-      "ja",
-      "jw",
-      "ka",
-      "kk",
-      "km",
-      "kn",
-      "ko",
-      "la",
-      "lb",
-      "ln",
-      "lo",
-      "lt",
-      "lv",
-      "mg",
-      "mi",
-      "mk",
-      "ml",
-      "mn",
-      "mr",
-      "ms",
-      "mt",
-      "my",
-      "ne",
-      "nl",
-      "nn",
-      "no",
-      "oc",
-      "pa",
-      "pl",
-      "ps",
-      "pt",
-      "ro",
+      "pt"
+    ]
+  },
+  {
+    "id": "en-fa",
+    "name": "TinyASR en-fa",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 32048492,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.en-fa-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.en-fa-bundle.tar.sha256",
+    "languages": [
+      "en",
+      "fa"
+    ]
+  },
+  {
+    "id": "en-km",
+    "name": "TinyASR en-km",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 32064702,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.en-km-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.en-km-bundle.tar.sha256",
+    "languages": [
+      "en",
+      "km"
+    ]
+  },
+  {
+    "id": "en-ru-uk",
+    "name": "TinyASR en-ru-uk",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 35337796,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.en-ru-uk-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.en-ru-uk-bundle.tar.sha256",
+    "languages": [
+      "en",
       "ru",
-      "sa",
-      "sd",
+      "uk"
+    ]
+  },
+  {
+    "id": "fa",
+    "name": "TinyASR fa",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 37752551,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.fa-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.fa-bundle.tar.sha256",
+    "languages": [
+      "fa"
+    ]
+  },
+  {
+    "id": "fr-de",
+    "name": "TinyASR fr-de",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 34211454,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.fr-de-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.fr-de-bundle.tar.sha256",
+    "languages": [
+      "fr",
+      "de"
+    ]
+  },
+  {
+    "id": "gu-bn-pa-si-or-as",
+    "name": "TinyASR gu-bn-pa-si-or-as",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 40227654,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.gu-bn-pa-si-or-as-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.gu-bn-pa-si-or-as-bundle.tar.sha256",
+    "languages": [
+      "gu",
+      "bn",
+      "pa",
       "si",
-      "sk",
-      "sl",
-      "sn",
-      "so",
-      "sq",
-      "sr",
-      "su",
+      "or",
+      "as"
+    ]
+  },
+  {
+    "id": "he",
+    "name": "TinyASR he",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 39736424,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.he-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.he-bundle.tar.sha256",
+    "languages": [
+      "he"
+    ]
+  },
+  {
+    "id": "hi-mr-ur",
+    "name": "TinyASR hi-mr-ur",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 33782443,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.hi-mr-ur-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.hi-mr-ur-bundle.tar.sha256",
+    "languages": [
+      "hi",
+      "mr",
+      "ur"
+    ]
+  },
+  {
+    "id": "hu-fi-et",
+    "name": "TinyASR hu-fi-et",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 39711627,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.hu-fi-et-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.hu-fi-et-bundle.tar.sha256",
+    "languages": [
+      "hu",
+      "fi",
+      "et"
+    ]
+  },
+  {
+    "id": "id-ms",
+    "name": "TinyASR id-ms",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 33244597,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.id-ms-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.id-ms-bundle.tar.sha256",
+    "languages": [
+      "id",
+      "ms"
+    ]
+  },
+  {
+    "id": "ja",
+    "name": "TinyASR ja",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 40701013,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.ja-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.ja-bundle.tar.sha256",
+    "languages": [
+      "ja"
+    ]
+  },
+  {
+    "id": "ka-hy",
+    "name": "TinyASR ka-hy",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 38750250,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.ka-hy-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.ka-hy-bundle.tar.sha256",
+    "languages": [
+      "ka",
+      "hy"
+    ]
+  },
+  {
+    "id": "kk-ky",
+    "name": "TinyASR kk-ky",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 39703719,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.kk-ky-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.kk-ky-bundle.tar.sha256",
+    "languages": [
+      "kk",
+      "ky"
+    ]
+  },
+  {
+    "id": "ko",
+    "name": "TinyASR ko",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 39708507,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.ko-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.ko-bundle.tar.sha256",
+    "languages": [
+      "ko"
+    ]
+  },
+  {
+    "id": "ku",
+    "name": "TinyASR ku",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 38724019,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.ku-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.ku-bundle.tar.sha256",
+    "languages": [
+      "ku"
+    ]
+  },
+  {
+    "id": "lt-lv",
+    "name": "TinyASR lt-lv",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 38744500,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.lt-lv-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.lt-lv-bundle.tar.sha256",
+    "languages": [
+      "lt",
+      "lv"
+    ]
+  },
+  {
+    "id": "mn",
+    "name": "TinyASR mn",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 38652332,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.mn-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.mn-bundle.tar.sha256",
+    "languages": [
+      "mn"
+    ]
+  },
+  {
+    "id": "my",
+    "name": "TinyASR my",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 37775411,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.my-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.my-bundle.tar.sha256",
+    "languages": [
+      "my"
+    ]
+  },
+  {
+    "id": "nl-sv-no-da-is-af",
+    "name": "TinyASR nl-sv-no-da-is-af",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 40215077,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.nl-sv-no-da-is-af-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.nl-sv-no-da-is-af-bundle.tar.sha256",
+    "languages": [
+      "nl",
       "sv",
-      "sw",
+      "no",
+      "da",
+      "is",
+      "af"
+    ]
+  },
+  {
+    "id": "pl-cs-sk",
+    "name": "TinyASR pl-cs-sk",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 33750624,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.pl-cs-sk-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.pl-cs-sk-bundle.tar.sha256",
+    "languages": [
+      "pl",
+      "cs",
+      "sk"
+    ]
+  },
+  {
+    "id": "ro-sq",
+    "name": "TinyASR ro-sq",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 38746251,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.ro-sq-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.ro-sq-bundle.tar.sha256",
+    "languages": [
+      "ro",
+      "sq"
+    ]
+  },
+  {
+    "id": "ta-te-kn-ml",
+    "name": "TinyASR ta-te-kn-ml",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 40686255,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.ta-te-kn-ml-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.ta-te-kn-ml-bundle.tar.sha256",
+    "languages": [
       "ta",
       "te",
-      "tg",
+      "kn",
+      "ml"
+    ]
+  },
+  {
+    "id": "tg",
+    "name": "TinyASR tg",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 38679255,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.tg-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.tg-bundle.tar.sha256",
+    "languages": [
+      "tg"
+    ]
+  },
+  {
+    "id": "th-lo",
+    "name": "TinyASR th-lo",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 38741731,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.th-lo-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.th-lo-bundle.tar.sha256",
+    "languages": [
       "th",
-      "tk",
-      "tl",
+      "lo"
+    ]
+  },
+  {
+    "id": "tk",
+    "name": "TinyASR tk",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 38715220,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.tk-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.tk-bundle.tar.sha256",
+    "languages": [
+      "tk"
+    ]
+  },
+  {
+    "id": "tr-az",
+    "name": "TinyASR tr-az",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 33250357,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.tr-az-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.tr-az-bundle.tar.sha256",
+    "languages": [
       "tr",
+      "az"
+    ]
+  },
+  {
+    "id": "tt-ba",
+    "name": "TinyASR tt-ba",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 39691542,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.tt-ba-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.tt-ba-bundle.tar.sha256",
+    "languages": [
       "tt",
-      "uk",
-      "ur",
-      "uz",
-      "vi",
-      "yi",
-      "yo",
-      "zh",
+      "ba"
+    ]
+  },
+  {
+    "id": "uz",
+    "name": "TinyASR uz",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 36129699,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.uz-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.uz-bundle.tar.sha256",
+    "languages": [
+      "uz"
+    ]
+  },
+  {
+    "id": "vi",
+    "name": "TinyASR vi",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 38730929,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.vi-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.vi-bundle.tar.sha256",
+    "languages": [
+      "vi"
+    ]
+  },
+  {
+    "id": "yue",
+    "name": "TinyASR yue",
+    "base_model": "TelegramMessenger/TinyASR",
+    "architectures": [
+      "TinyASR"
+    ],
+    "size": 41664988,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.yue-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.yue-bundle.tar.sha256",
+    "languages": [
       "yue"
     ]
   },
   {
-    "id": "small-q4_k",
-    "name": "Whisper Small Q4_K",
-    "base_model": "Pomni/whisper-small-ggml-allquants",
+    "id": "zh",
+    "name": "TinyASR zh",
+    "base_model": "TelegramMessenger/TinyASR",
     "architectures": [
-      "Whisper"
+      "TinyASR"
     ],
-    "size": 138944810,
-    "version": "v1.0.0",
-    "bundle": "https://models.versta.app/speech-recognition/v1.0.0/whisper.small-bundle-q4.tar.gz",
-    "checksum": "https://models.versta.app/speech-recognition/v1.0.0/whisper.small-bundle-q4.tar.sha256",
+    "size": 39185289,
+    "version": "v2.0.0",
+    "bundle": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.zh-bundle.tar.gz",
+    "checksum": "https://models.versta.app/speech-recognition/v2.0.0/tinyasr.zh-bundle.tar.sha256",
     "languages": [
-      "af",
-      "am",
-      "ar",
-      "as",
-      "az",
-      "ba",
-      "be",
-      "bg",
-      "bn",
-      "bo",
-      "br",
-      "bs",
-      "ca",
-      "cs",
-      "cy",
-      "da",
-      "de",
-      "el",
-      "en",
-      "es",
-      "et",
-      "eu",
-      "fa",
-      "fi",
-      "fo",
-      "fr",
-      "gl",
-      "gu",
-      "ha",
-      "haw",
-      "he",
-      "hi",
-      "hr",
-      "ht",
-      "hu",
-      "hy",
-      "id",
-      "is",
-      "it",
-      "ja",
-      "jw",
-      "ka",
-      "kk",
-      "km",
-      "kn",
-      "ko",
-      "la",
-      "lb",
-      "ln",
-      "lo",
-      "lt",
-      "lv",
-      "mg",
-      "mi",
-      "mk",
-      "ml",
-      "mn",
-      "mr",
-      "ms",
-      "mt",
-      "my",
-      "ne",
-      "nl",
-      "nn",
-      "no",
-      "oc",
-      "pa",
-      "pl",
-      "ps",
-      "pt",
-      "ro",
-      "ru",
-      "sa",
-      "sd",
-      "si",
-      "sk",
-      "sl",
-      "sn",
-      "so",
-      "sq",
-      "sr",
-      "su",
-      "sv",
-      "sw",
-      "ta",
-      "te",
-      "tg",
-      "th",
-      "tk",
-      "tl",
-      "tr",
-      "tt",
-      "uk",
-      "ur",
-      "uz",
-      "vi",
-      "yi",
-      "yo",
-      "zh",
-      "yue"
-    ]
-  },
-  {
-    "id": "medium-q8_0",
-    "name": "Whisper Medium",
-    "base_model": "ggerganov/whisper.cpp",
-    "architectures": [
-      "Whisper"
-    ],
-    "size": 783067110,
-    "version": "v1.0.0",
-    "bundle": "https://models.versta.app/speech-recognition/v1.0.0/whisper.medium-bundle.tar.gz",
-    "checksum": "https://models.versta.app/speech-recognition/v1.0.0/whisper.medium-bundle.tar.sha256",
-    "languages": [
-      "af",
-      "am",
-      "ar",
-      "as",
-      "az",
-      "ba",
-      "be",
-      "bg",
-      "bn",
-      "bo",
-      "br",
-      "bs",
-      "ca",
-      "cs",
-      "cy",
-      "da",
-      "de",
-      "el",
-      "en",
-      "es",
-      "et",
-      "eu",
-      "fa",
-      "fi",
-      "fo",
-      "fr",
-      "gl",
-      "gu",
-      "ha",
-      "haw",
-      "he",
-      "hi",
-      "hr",
-      "ht",
-      "hu",
-      "hy",
-      "id",
-      "is",
-      "it",
-      "ja",
-      "jw",
-      "ka",
-      "kk",
-      "km",
-      "kn",
-      "ko",
-      "la",
-      "lb",
-      "ln",
-      "lo",
-      "lt",
-      "lv",
-      "mg",
-      "mi",
-      "mk",
-      "ml",
-      "mn",
-      "mr",
-      "ms",
-      "mt",
-      "my",
-      "ne",
-      "nl",
-      "nn",
-      "no",
-      "oc",
-      "pa",
-      "pl",
-      "ps",
-      "pt",
-      "ro",
-      "ru",
-      "sa",
-      "sd",
-      "si",
-      "sk",
-      "sl",
-      "sn",
-      "so",
-      "sq",
-      "sr",
-      "su",
-      "sv",
-      "sw",
-      "ta",
-      "te",
-      "tg",
-      "th",
-      "tk",
-      "tl",
-      "tr",
-      "tt",
-      "uk",
-      "ur",
-      "uz",
-      "vi",
-      "yi",
-      "yo",
-      "zh",
-      "yue"
-    ]
-  },
-  {
-    "id": "medium-q4_k",
-    "name": "Whisper Medium Q4_K",
-    "base_model": "Pomni/whisper-medium-ggml-allquants",
-    "architectures": [
-      "Whisper"
-    ],
-    "size": 427536834,
-    "version": "v1.0.0",
-    "bundle": "https://models.versta.app/speech-recognition/v1.0.0/whisper.medium-bundle-q4.tar.gz",
-    "checksum": "https://models.versta.app/speech-recognition/v1.0.0/whisper.medium-bundle-q4.tar.sha256",
-    "languages": [
-      "af",
-      "am",
-      "ar",
-      "as",
-      "az",
-      "ba",
-      "be",
-      "bg",
-      "bn",
-      "bo",
-      "br",
-      "bs",
-      "ca",
-      "cs",
-      "cy",
-      "da",
-      "de",
-      "el",
-      "en",
-      "es",
-      "et",
-      "eu",
-      "fa",
-      "fi",
-      "fo",
-      "fr",
-      "gl",
-      "gu",
-      "ha",
-      "haw",
-      "he",
-      "hi",
-      "hr",
-      "ht",
-      "hu",
-      "hy",
-      "id",
-      "is",
-      "it",
-      "ja",
-      "jw",
-      "ka",
-      "kk",
-      "km",
-      "kn",
-      "ko",
-      "la",
-      "lb",
-      "ln",
-      "lo",
-      "lt",
-      "lv",
-      "mg",
-      "mi",
-      "mk",
-      "ml",
-      "mn",
-      "mr",
-      "ms",
-      "mt",
-      "my",
-      "ne",
-      "nl",
-      "nn",
-      "no",
-      "oc",
-      "pa",
-      "pl",
-      "ps",
-      "pt",
-      "ro",
-      "ru",
-      "sa",
-      "sd",
-      "si",
-      "sk",
-      "sl",
-      "sn",
-      "so",
-      "sq",
-      "sr",
-      "su",
-      "sv",
-      "sw",
-      "ta",
-      "te",
-      "tg",
-      "th",
-      "tk",
-      "tl",
-      "tr",
-      "tt",
-      "uk",
-      "ur",
-      "uz",
-      "vi",
-      "yi",
-      "yo",
-      "zh",
-      "yue"
+      "zh"
     ]
   }
 ]

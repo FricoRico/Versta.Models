@@ -1,18 +1,40 @@
 # speech-recognition/
 
-whisper.cpp speech recognition models for the Versta app. Read the root
+TinyASR speech recognition models for the Versta app. Read the root
 `/AGENTS.md` first; it defines the shared Python, typing and CLI conventions
 this module follows.
 
 ## Module purpose
 
-This module exports pre-quantized whisper.cpp models in native `ggml-*.bin`
-format from Hugging Face and bundles them into the tarballs the Versta app
-side-loads for on-device speech recognition.
+This module exports TinyASR INT4 speech models from Hugging Face and bundles
+them into the tarballs the Versta app side-loads for on-device speech
+recognition.
 
-- No conversion step: whisper.cpp publishes models already in the runtime format. Export here means downloading the right file, recording its metadata and packaging it.
-- Every model export also downloads the Silero-VAD model (`ggml-silero-v6.2.0.bin` from `ggml-org/whisper-vad`), which the app's speech-recognition pipeline requires alongside the whisper model.
-- Dependencies: `huggingface_hub` only. Models come exclusively from Hugging Face (default repo `ggerganov/whisper.cpp`; VAD from `ggml-org/whisper-vad`).
+- No conversion step: upstream publishes the models already in the runtime format. Export here means downloading the right files, unpacking them, recording their metadata and packaging them.
+- Every model export also downloads the Silero VAD model (`silero_vad.onnx.gz`) that upstream ships beside the models, which the tinyasr runtime requires alongside the ASR model.
+- Source: only the official `TelegramMessenger/TinyASR` Hugging Face repository, pinned in `versta/export/config.py` to the full commit SHA `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`. Never pin a branch name. Every listing and download uses that repo and revision, so a catalog edit cannot redirect downloads.
+- Dependencies: `huggingface_hub` only.
+
+## Runtime load form
+
+The bundle ships the uncompressed `.tzf` model and `silero_vad.onnx`. The
+published `tinyasr` 0.1.0 crate documents this in `include/tinyasr.h`:
+
+> the recognizer (.tzf, int4, uncompressed; …) and silero_vad.onnx (v5 or v6)
+
+That header and its loader accept TZF1 through TZF7; all 38 pinned models unpack
+to TZF3 through TZF7. The model card itself does not state a load form. The
+format tags and the crate predating the pin were checked when the pin was
+recorded; re-confirm against the runtime revision the app vendors.
+
+## Licences
+
+- TinyASR models and float32 checkpoints: Apache License 2.0. `versta/export/LICENSE` is byte-identical to the pinned repository's `LICENSE` (no final newline).
+- The upstream model card states: "tinyasr, including the quantized models in `models/` and float32 checkpoints in `checkpoints/`, is licensed under the Apache License 2.0", with YODAS v3 attribution.
+- Silero VAD: MIT. `versta/export/NOTICE` records the source repository and revision, quotes the model card's License and Attribution sections, and carries the full Silero MIT text.
+
+Export copies both files into each model directory, so every bundle carries
+them.
 
 ## Tools
 
@@ -20,29 +42,30 @@ Run from within this directory after `uv sync` (dependencies are declared in `py
 
 ### `versta.export`
 
-Downloads one whisper model variant plus the VAD model and writes
-`output/<model-type>/ggml-<model-type>.bin`, `ggml-silero-v6.2.0.bin` and
+Downloads one TinyASR speech model plus the VAD model, unpacks both and writes
+`<model>/<model>.tzf`, `<model>/silero_vad.onnx`, `LICENSE`, `NOTICE` and
 `metadata.json`:
 
 ```bash
-uv run python -m versta.export --model ggerganov/whisper.cpp --model-type base-q8_0 --output_dir ./output
+uv run python -m versta.export --model fr-de --output_dir ./output
 ```
 
-- `--model`: Hugging Face repository id (default `ggerganov/whisper.cpp`).
-- `--model-type`: whisper.cpp variant, used to build the filename `ggml-<model-type>.bin` (e.g. `base-q8_0` (default), `small.en`, `large-v3-turbo-q5_0`). The filename is verified against the repo file listing before downloading.
-- `--languages`: supported language codes written to metadata. Defaults to the full 100-language Whisper set from `export/definitions.py`, or `["en"]` for English-only (`.en`) variants.
-- Integrity: no hash verification (files carry no published hashes); sizes are recorded best-effort from the Hugging Face API.
+- `--model` (required): upstream model id, e.g. `fr-de`. The model and VAD file are verified against the pinned repository listing before downloading.
+- `--output_dir`: defaults to `output`.
+- The downloaded `.gz` files and the Hugging Face cache stay in a temporary directory and never reach the output.
+- Integrity: downloads are not hash-checked; the pinned commit and gzip's CRC are the safeguards.
 
 ### `versta.bundle`
 
 Bundles a previously exported model directory into a tarball plus checksum:
 
 ```bash
-uv run python -m versta.bundle --input_dir ./output/base-q8_0 --output_dir ./output
+uv run python -m versta.bundle --input_dir ./output/fr-de --output_dir ./output
 ```
 
-- `--input_dir` (single): the directory produced by `versta.export` containing the model, VAD model and `metadata.json`. The bundle id is derived from the metadata (`whisper.<variant stem>`), so no id flag is needed.
-- Output: `whisper.<variant>` tarball (`.tar.gz` + `.tar.sha256`) stamped with the module version.
+- `--input_dir` (single): the directory produced by `versta.export`. The full model id is read from `metadata.json`, so models sharing a first segment (the four `en-*` models) keep distinct ids.
+- Output: `tinyasr.<model>-bundle.tar.gz` plus `tinyasr.<model>-bundle.tar.sha256`, stamped with the module version.
+- The staging directory is not cleared between models; each bundle archives only its own metadata and model directory, so a kept-intermediates run cannot leak files into the next model.
 
 ### `versta.batch`
 
@@ -60,11 +83,9 @@ uv run python -m versta.batch --version v2.0.0 --input_file models.json --output
   download. The refreshed catalog is written under `--output_dir`.
 - `--output_dir`: defaults to `output/export`; a stale output catalog is
   deleted before exporting.
-- Each entry is exported from its catalogued `base_model` and `id` (with the
-  Silero-VAD model, as in `versta.export`) in a fresh temporary directory, then
-  renamed to its catalogued archive name — the catalog entries' file names are
-  kept because the bundler's first-segment id collides between the regular and
-  Q4_K variants of the same model size. Only `version`, `size`, `bundle` and
+- Each entry is exported from its `id` against the pinned source (with the
+  Silero VAD model, as in `versta.export`) in a fresh temporary directory, then
+  moved to its catalogued archive name. Only `version`, `size`, `bundle` and
   `checksum` change; `id`, `name`, `base_model`, `architectures` and `languages`
   stay as catalogued.
 - Duplicate ids or filenames fail before any download. `models.json` is written
@@ -78,19 +99,20 @@ uv run python -m versta.batch --version v2.0.0 --input_file models.json --output
 ## Conventions specific to this module
 
 - Versioning here differs from the other modules: `version.txt` sits at the module root and is loaded via `versta/version.py` (exposing `VERSION` and `parse_version`). Import `VERSION` from there rather than re-reading the file. `version.txt` remains the single-model CLI default; the batch and deploy inject the caller's `vX.Y.Z` into the export metadata, bundle metadata and catalog.
-- The exported `metadata.json` records the model id, filenames, sizes and the supported `languages` list; `models.json` at the module root holds the four app-facing catalog entries — `small-q8_0`, `small-q4_k`, `medium-q8_0`, `medium-q4_k` (Whisper architecture) — pointing at `models.versta.app/speech-recognition/<version>/...`. The Medium entries' version, URLs and size are export inputs whose URLs resolve only after the first deploy that includes them; the deploy recalculates `size` from the built archive.
-- Language codes are ISO-639-1 as recognized by the Whisper tokenizer (see `export/definitions.py`), including Cantonese `yue`. Keep that list byte-identical to whisper.cpp's tokenizer table.
-- This module has no `language.py`: whisper language handling is a single static list in `export/definitions.py`. Keep it that way.
+- `models.json` at the module root holds one app-facing catalog entry per upstream model (38 at the pinned revision), each with `architectures: ["TinyASR"]`, `base_model: "TelegramMessenger/TinyASR"`, and `languages` exactly the codes in the model's filename (e.g. `fr-de` gives `["fr", "de"]`). No Whisper entries remain. Seed `size` values are the upstream model plus VAD compressed bytes; batch recalculates them from the built archive.
+- The exported `metadata.json` records the model id, version, repo, languages, `["TinyASR"]` and `files.inference.model`/`files.inference.vad`; the bundle metadata keeps `modules: ["recognition"]`.
+- Runtime language codes differ from the model names for `zh`, `ku`, `uz`, `ar`, `bg-sr-hr-bs-sl-mk`, `hi-mr-ur`, `ja` and `nl-sv-no-da-is-af`. The catalog keeps the filename codes; the consumer of these models must map them to the runtime codes, because the runtime silently ignores codes a model lacks.
 
 ## Verification
 
 `tests/test_batch.py` uses the stdlib `unittest` runner and fakes only the
-Hugging Face client. It exports the checked-in four-entry catalog at an
-injected version and asserts the catalogued file names stay distinct, the
-sidecars, archive contents, both metadata versions, URLs and sizes match, the
-input catalog is untouched, bad versions and an output catalog equal to the
-input are rejected before any download, and failures/duplicate names leave no
-catalog.
+Hugging Face client. It exports the checked-in 38-entry catalog at an injected
+version, asserts every listing and download uses the pinned repo and revision
+even when a catalog entry's `base_model` is altered, and checks the uncompressed
+model, VAD, both metadata files, `LICENSE`, `NOTICE`, URLs, sizes and versions.
+It also covers kept intermediates, bad versions, duplicate ids or filenames and
+an output catalog equal to the input being rejected before any download, and a
+failed export leaving no catalog.
 
 `tests/test_publish_bundles.py` runs the real `.github/scripts/publish-bundles.sh`
 with a fake `aws` CLI for both catalog shapes. It asserts exact-byte uploads
@@ -103,9 +125,9 @@ uv run python -m unittest discover -s tests -v
 uv run ruff check . && uv run ruff format --check .
 ```
 
-Also smoke-check a change with the smallest variant and bundle it:
+Also smoke-check a change with one real model and bundle it:
 
 ```bash
-uv run python -m versta.export --model-type base-q8_0
-uv run python -m versta.bundle --input_dir output/base-q8_0 --keep_intermediates --keep_input
+uv run python -m versta.export --model fr-de
+uv run python -m versta.bundle --input_dir output/fr-de --keep_intermediates --keep_input
 ```
