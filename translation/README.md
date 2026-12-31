@@ -100,9 +100,9 @@ Digit-preservation and golden-band results are reported in the run summary and
 never block.
 
 Speech-recognition deploys through
-`.github/workflows/deploy-speech-recognition.yml`: it exports the catalog's
-four bundles (Whisper Small and Medium, each regular and Q4_K) at the same
-version, publishes the tarballs and their `.sha256` files under
+`.github/workflows/deploy-speech-recognition.yml`: it exports every
+catalogued TinyASR model at the same version, publishes the tarballs and their
+`.sha256` files under
 `speech-recognition/<version>/`, and uploads
 `speech-recognition/models.json` last. The deployment version is stamped into
 each bundle's metadata, every catalog entry and the URL path segment.

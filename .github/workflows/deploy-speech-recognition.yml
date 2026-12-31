@@ -1,7 +1,7 @@
 name: deploy-speech-recognition
 
 # Reusable speech-recognition deployment: a keyless build job exports every
-# catalogued whisper.cpp bundle and hands the exact bytes to a separate publish
+# catalogued TinyASR bundle and hands the exact bytes to a separate publish
 # job that never checks out, runs uv/Python or executes anything from the
 # artifact. The publish job fetches .github/scripts/publish-bundles.sh at the
 # commit SHA (no checkout) and runs it against the artifact, so the Scaleway

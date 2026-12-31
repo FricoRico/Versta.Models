@@ -4,7 +4,7 @@ This file describes the project's conventions. Read it before writing or
 modifying code. More specific conventions live in the nested AGENTS.md files:
 
 - `/translation/AGENTS.md` — Firefox/Bergamot translation model download, bundling and batch export.
-- `/speech-recognition/AGENTS.md` — whisper.cpp (ggml) speech recognition model export and bundling.
+- `/speech-recognition/AGENTS.md` — TinyASR speech recognition model export and bundling.
 - `/text-to-speech/AGENTS.md` — Supertonic 3 TTS model conversion to MNN int8 and bundling.
 - `/object-character-recognition/AGENTS.md` — PaddleOCR model export and OmniDocBench-aligned evaluation.
 
@@ -27,7 +27,7 @@ Each module directory is fully self-contained with its own `pyproject.toml`,
 its own `versta/` Python package and its own uv-managed virtual environment:
 
 - `translation/` — download and bundle Firefox (Bergamot) translation models. See `/translation/AGENTS.md`.
-- `speech-recognition/` — export whisper.cpp ggml models (+ Silero-VAD) and bundle them. See `/speech-recognition/AGENTS.md`.
+- `speech-recognition/` — export TinyASR models (+ Silero VAD) and bundle them. See `/speech-recognition/AGENTS.md`.
 - `text-to-speech/` — convert Supertonic 3 TTS models to MNN int8 and bundle them. See `/text-to-speech/AGENTS.md`.
 - `object-character-recognition/` — export PaddleOCR models to ONNX/ORT, bundle them, and evaluate with OmniDocBench. See `/object-character-recognition/AGENTS.md`.
 - `README.md` — per-module human-facing usage documentation; keep in sync. The root `README.md` stays a high-level overview and links out to these.
@@ -76,7 +76,7 @@ Conventions shared by all CLIs:
 - Every argument in `parse_args()` declares a `help=` text, and the parser variable is always spelled `parser` (never `p`).
 - Keep the flag surface small: one CLIs should expose a handful of per-run overrides (output dir, resume, steps, device, seed — the pipeline in `object-character-recognition` caps at six); steady-state tunables (batch sizes, LRs, dataset counts, loss weights, model shapes) are config constants, not flags.
 - Package tunables and constants live in a per-package `config.py` — typed frozen dataclasses or dicts grouped by theme, with the calibration rationale in docstrings — never scattered module-level `UPPER_CASE` globals across several files. Other modules import from `config.py`, and argparse `default=` values reference it too.
-- Flag names use snake_case with dashes avoided (`--output_dir`, `--keep_intermediates`; note: `--model-type` in some newer modules — follow the local precedent).
+- Flag names use snake_case with dashes avoided (`--output_dir`, `--keep_intermediates`; follow the local precedent).
 - Boolean flags are `action="store_true"` with `default=False` unless the local precedent differs (translation's `bundle` uses `str2bool` for `--bidirectional`).
 - `--output_dir` defaults to `Path("output")` and lands in the gitignored `*/output` tree.
 - `--keep_intermediates` / `--keep_input` control cleanup of intermediate and input artifacts; default is to clean up.

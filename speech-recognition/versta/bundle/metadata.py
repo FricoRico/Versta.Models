@@ -1,13 +1,14 @@
 import json
 
 from pathlib import Path
+from typing import Any, Dict
 
 from ..version import VERSION
 
 
 def generate_bundle_metadata(
     id: str,
-    model_metadata: dict,
+    model_metadata: Dict[str, Any],
     output_dir: Path,
     directory: str,
     version: str = VERSION,
@@ -20,11 +21,11 @@ def generate_bundle_metadata(
     bundle automatically inherits every language the model supports.
 
     Args:
-        id (str): Unique bundle identifier (e.g. "whisper.base-q8_0").
-        model_metadata (dict): Per-model metadata produced by the export module.
+        id (str): Unique bundle identifier (e.g. "tinyasr.fr-de").
+        model_metadata (Dict[str, Any]): Per-model metadata produced by the export module.
         output_dir (Path): Directory where the bundle metadata file will be written.
         directory (str): Subdirectory (within the bundle) holding the model files and its
-            per-model metadata, e.g. the model type (e.g. "base-q8_0").
+            per-model metadata, e.g. the model id (e.g. "fr-de").
         version (str): Version stamped into the bundle metadata. Defaults to the module
             ``version.txt`` value; the deploy batch injects the release tag.
 

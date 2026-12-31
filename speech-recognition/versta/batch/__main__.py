@@ -15,9 +15,9 @@ from ..version import parse_version
 def parse_args() -> Namespace:
     parser = ArgumentParser(
         os.path.basename(__file__),
-        description="""Batch download and bundle every whisper.cpp (ggml) speech recognition
-        model in a catalog, then write the refreshed app-facing catalog. Each bundle is
-        renamed and stamped with the deployment version supplied by the caller.
+        description="""Batch download and bundle every TinyASR model in a catalog,
+        then write the refreshed app-facing catalog. Each bundle is stamped with the
+        deployment version supplied by the caller.
         """,
     )
 
